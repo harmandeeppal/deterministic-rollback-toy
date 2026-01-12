@@ -145,5 +145,16 @@ namespace DeterministicRollback.Entities
 
         // Helper for tests to inspect internal timer (not part of public API)
         public float GetTimer() => _timer;
+
+        /// <summary>
+        /// Phase 9: Debug method to force a position desync for testing rollback correction.
+        /// Teleports the server entity to trigger immediate client reconciliation.
+        /// </summary>
+        public void ForceDesync()
+        {
+            var state = CurrentState;
+            state.position = new Vector2(state.position.x + 1.0f, state.position.y);
+            CurrentState = state;
+        }
     }
 }

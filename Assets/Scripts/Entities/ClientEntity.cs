@@ -38,6 +38,9 @@ namespace DeterministicRollback.Entities
         // Input provider (in tests or wrapper set to supply input vector): returns Vector2 for current tick
         public Func<Vector2> InputProvider = () => Vector2.zero;
 
+        // Phase 9: Auto-Move toggle for deterministic circular motion
+        public bool UseAutoMove { get; set; } = false;
+
         public ClientEntity()
         {
             Initialize();
@@ -112,11 +115,25 @@ namespace DeterministicRollback.Entities
             {
                 uint nextTick = CurrentTick + 1; // tick to simulate
 
-                // Capture input
+                // Capture input (Phase 9: Auto-Move support)
+                Vector2 inputVector;
+                if (UseAutoMove)
+                {
+                    // Deterministic circular motion based on tick (not Time.time)
+                    // Formula: angle = 36 degrees/sec * (tick * dt) = 36 * tick * (1/60) degrees
+                    // Produces circular path: radius=1, angular velocity=36 deg/sec (10 sec/rotation)
+                    float angle = 36f * nextTick * FIXED_DELTA_TIME * Mathf.Deg2Rad;
+                    inputVector = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                }
+                else
+                {
+                    inputVector = InputProvider();
+                }
+
                 var input = new InputPayload
                 {
                     tick = nextTick,
-                    inputVector = InputProvider()
+                    inputVector = inputVector
                 };
 
                 // Always write input for this tick (even if zero)

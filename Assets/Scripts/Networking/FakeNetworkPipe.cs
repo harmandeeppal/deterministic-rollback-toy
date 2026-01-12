@@ -12,6 +12,27 @@ namespace DeterministicRollback.Networking
     /// </summary>
     public class FakeNetworkPipe : MonoBehaviour
     {
+        // Runtime-configurable network parameters (Phase 9: UI Controls)
+        private float _latencyMs = 0f;
+        private float _packetLossChance = 0f;
+
+        /// <summary>
+        /// One-way latency in milliseconds. Clamped to [0, 5000ms] to prevent invalid values.
+        /// </summary>
+        public float LatencyMs
+        {
+            get => _latencyMs;
+            set => _latencyMs = Mathf.Clamp(value, 0f, 5000f);
+        }
+
+        /// <summary>
+        /// Packet loss chance as a ratio [0.0, 1.0]. Clamped to prevent invalid values.
+        /// </summary>
+        public float PacketLossChance
+        {
+            get => _packetLossChance;
+            set => _packetLossChance = Mathf.Clamp(value, 0f, 1f);
+        }
         // Singleton instance
         private static FakeNetworkPipe _instance;
         public static FakeNetworkPipe Instance
