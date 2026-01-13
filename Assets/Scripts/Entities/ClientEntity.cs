@@ -111,6 +111,10 @@ namespace DeterministicRollback.Entities
 
             ticksProcessed = 0;
 
+#if UNITY_EDITOR
+            UnityEngine.Profiling.Profiler.BeginSample("ClientEntity.SimulationLoop");
+#endif
+
             for (int i = 0; i < toProcess; i++)
             {
                 uint nextTick = CurrentTick + 1; // tick to simulate
@@ -162,6 +166,10 @@ namespace DeterministicRollback.Entities
                 CurrentTick = nextTick;
                 ticksProcessed++;
             }
+
+#if UNITY_EDITOR
+            UnityEngine.Profiling.Profiler.EndSample();
+#endif
 
             // Subtract the total processed time in one operation to avoid cumulative float
             // subtract-rounding artifacts and preserve residual accumulator precisely.

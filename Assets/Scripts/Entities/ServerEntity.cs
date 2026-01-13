@@ -87,6 +87,10 @@ namespace DeterministicRollback.Entities
 
             ticksProcessed = 0;
 
+#if UNITY_EDITOR
+            UnityEngine.Profiling.Profiler.BeginSample("ServerEntity.SimulationLoop");
+#endif
+
             for (int i = 0; i < toProcess; i++)
             {
                 // Retrieve input for this tick or predict
@@ -120,6 +124,10 @@ namespace DeterministicRollback.Entities
                 ServerTick++;
                 ticksProcessed++;
             }
+
+#if UNITY_EDITOR
+            UnityEngine.Profiling.Profiler.EndSample();
+#endif
 
             // Subtract processed time
             _timer -= toProcess * FIXED_DELTA_TIME;

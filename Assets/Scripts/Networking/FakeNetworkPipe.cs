@@ -130,10 +130,17 @@ namespace DeterministicRollback.Networking
         /// </summary>
         public static void ProcessPackets()
         {
+#if UNITY_EDITOR
+            UnityEngine.Profiling.Profiler.BeginSample("FakeNetworkPipe.ProcessPackets");
+#endif
+
             // PAUSE HANDLING: Skip packet processing when paused
             // Prevents packet accumulation during Time.timeScale = 0 debugging sessions
             if (Time.timeScale == 0f)
             {
+#if UNITY_EDITOR
+                UnityEngine.Profiling.Profiler.EndSample();
+#endif
                 return;
             }
 
@@ -175,6 +182,10 @@ namespace DeterministicRollback.Networking
                     _stateList.RemoveAt(lastIndex);
                 }
             }
+
+#if UNITY_EDITOR
+            UnityEngine.Profiling.Profiler.EndSample();
+#endif
         }
 
         /// <summary>
