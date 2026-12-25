@@ -1,0 +1,23 @@
+name: Headless tests
+
+# No run after merging into dev: its rules require an up-to-date, passing pull request, so it would only repeat that.
+# main does not require up-to-date branches, so it is tested again after a merge.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Simulation tests (no Unity)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test HeadlessTests --configuration Release

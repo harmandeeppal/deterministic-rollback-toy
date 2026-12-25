@@ -1,0 +1,25 @@
+name: Code style
+
+# Weekly report, not a merge requirement. GitHub only runs schedules from the default branch (main).
+on:
+  schedule:
+    - cron: '0 18 * * 0' # Sunday 18:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Formatting
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # The trailing slashes matter: without them the check matches no files and always passes.
+      - run: dotnet format whitespace . --folder --include Assets/Scripts/ Assets/Tests/ HeadlessTests/ --verify-no-changes

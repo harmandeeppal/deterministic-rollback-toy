@@ -56,7 +56,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Handshake_HandleWelcomePacket_SetsClientTickAndState()
         {
-            var serverState = new StatePayload { tick = 200, position = new Vector2(3,4), velocity = Vector2.zero, confirmedInputTick = 77 };
+            var serverState = new StatePayload { tick = 200, position = new Vector2(3, 4), velocity = Vector2.zero, confirmedInputTick = 77 };
             var welcome = new WelcomePacket { startTick = 200, startState = serverState };
 
             var client = new ClientEntity();
@@ -64,11 +64,11 @@ namespace DeterministicRollback.Tests.Editor
 
             // Compute expected
             var rttTicks = ComputeRttTicks(50f);
-            uint expectedStart = welcome.startTick + rttTicks + ClientEntity.INPUT_BUFFER_HEADROOM;
+            uint expectedStart = welcome.startTick + rttTicks + ClientSession.INPUT_BUFFER_HEADROOM;
 
             Assert.AreEqual(expectedStart, client.CurrentTick);
             var stored = client.GetState(expectedStart - 1);
-            Assert.AreEqual(new Vector2(3,4), stored.position);
+            Assert.AreEqual(new Vector2(3, 4), stored.position);
             Assert.AreEqual(expectedStart - 1, stored.tick);
             Assert.AreEqual(77u, client.lastServerConfirmedInputTick);
         }
@@ -106,8 +106,6 @@ namespace DeterministicRollback.Tests.Editor
             // Setup client and server
             var client = new ClientEntity();
             client.Initialize();
-            client.latencyMs = 0f;
-            client.lossChance = 0f;
             client.InputProvider = () => Vector2.right;
 
             var go = new GameObject("ServerEntity_TestGO");

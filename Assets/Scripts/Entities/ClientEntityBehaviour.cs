@@ -1,19 +1,16 @@
 using UnityEngine;
 using DeterministicRollback.Entities;
+using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Behaviours
 {
     /// <summary>
-    /// MonoBehaviour wrapper for ClientEntity. Supplies input and mirrors inspector-configurable network parameters.
-    /// Provides deterministic Auto-Move mode for tests and demo scenarios.
+    /// MonoBehaviour wrapper for ClientEntity. Joins the server on start and supplies WASD or Auto-Move input.
+    /// Latency and packet loss are set on FakeNetworkPipe, for both directions at once.
     /// </summary>
     public class ClientEntityBehaviour : MonoBehaviour
     {
-        /// <summary>
-        /// One-way latency in milliseconds used for FakeNetworkPipe.SendInput()
-        /// </summary>
-        public float latencyMs = 0f;
-        [Range(0f, 1f)] public float lossChance = 0f;
+        [Tooltip("Move in a deterministic circle instead of reading WASD.")]
         public bool autoMove = false;
         private ClientEntity _client;
 
@@ -23,38 +20,34 @@ namespace DeterministicRollback.Behaviours
         public ClientEntity Client => _client;
 
         /// <summary>
-        /// Initialize the underlying ClientEntity and set up input provider.
+        /// Create the client and join the server.
         /// </summary>
         void Start()
         {
             _client = new ClientEntity();
-            _client.latencyMs = latencyMs;
-            _client.lossChance = lossChance;
             _client.InputProvider = ReadInput;
+
+            // Touching Instance creates the pipe object, whose Update delivers packets.
+            _ = FakeNetworkPipe.Instance;
+            _client.Connect();
         }
 
         /// <summary>
         /// Forward Unity Update() to the testable ClientEntity core.
-        /// Keeps runtime-configurable parameters in sync.
         /// </summary>
         void Update()
         {
-            // Mirror inspector values if changed at runtime
-            _client.latencyMs = latencyMs;
-            _client.lossChance = lossChance;
+            _client.UseAutoMove = autoMove;
             _client.Update();
+        }
+
+        void OnDestroy()
+        {
+            _client?.Disconnect();
         }
 
         private Vector2 ReadInput()
         {
-            if (autoMove)
-            {
-                // Deterministic Auto-Move based on current tick
-                float time = _client.CurrentTick * ClientEntity.FIXED_DELTA_TIME;
-                float angle = 36f * time * Mathf.Deg2Rad;
-                return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-            }
-
             Vector2 v = Vector2.zero;
             if (UnityEngine.Input.GetKey(KeyCode.W)) v.y += 1f;
             if (UnityEngine.Input.GetKey(KeyCode.S)) v.y -= 1f;

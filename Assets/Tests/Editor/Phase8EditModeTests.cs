@@ -35,7 +35,7 @@ namespace DeterministicRollback.Tests.Editor
             // Assert: Red cube position matches server state
             Vector3 expectedPos = new Vector3(serverEntity.CurrentState.position.x, 0f, serverEntity.CurrentState.position.y);
             Vector3 actualPos = debugCubes.GetServerCubePosition();
-            
+
             Assert.AreEqual(expectedPos.x, actualPos.x, 0.0001f, "Server X position mismatch");
             Assert.AreEqual(expectedPos.y, actualPos.y, 0.0001f, "Server Y position mismatch");
             Assert.AreEqual(expectedPos.z, actualPos.z, 0.0001f, "Server Z position mismatch");
@@ -79,7 +79,7 @@ namespace DeterministicRollback.Tests.Editor
 
             // Assert: Client moved in +X (even small movement confirms direction)
             Assert.Greater(clientPos.x, 0.1f, "Client should move in +X direction with right input");
-            
+
             // Assert: Error vector magnitude matches movement distance
             Assert.Greater(errorVec.magnitude, 0.1f, "Error vector magnitude should match client movement");
 

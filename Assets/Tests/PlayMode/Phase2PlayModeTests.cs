@@ -28,13 +28,13 @@ namespace DeterministicRollback.Tests.PlayMode
         public IEnumerator FakeNetworkPipe_SendAndReceiveInput()
         {
             FakeNetworkPipe.Clear();
-            
+
             InputBatch receivedBatch = default;
             bool received = false;
-            FakeNetworkPipe.OnInputBatchReceived += (batch) => 
-            { 
-                receivedBatch = batch; 
-                received = true; 
+            FakeNetworkPipe.OnInputBatchReceived += (batch) =>
+            {
+                receivedBatch = batch;
+                received = true;
             };
 
             var testBatch = new InputBatch
@@ -48,7 +48,7 @@ namespace DeterministicRollback.Tests.PlayMode
 
             // Wait for delivery (use WaitForSecondsRealtime for EditMode compatibility)
             yield return new WaitForSecondsRealtime(0.1f);
-            
+
             // Manually process packets (EditMode doesn't auto-call Update)
             FakeNetworkPipe.ProcessPackets();
 
@@ -60,13 +60,13 @@ namespace DeterministicRollback.Tests.PlayMode
         public IEnumerator FakeNetworkPipe_SendAndReceiveState()
         {
             FakeNetworkPipe.Clear();
-            
+
             StatePayload receivedState = default;
             bool received = false;
-            FakeNetworkPipe.OnStateReceived += (state) => 
-            { 
-                receivedState = state; 
-                received = true; 
+            FakeNetworkPipe.OnStateReceived += (state) =>
+            {
+                receivedState = state;
+                received = true;
             };
 
             var testState = new StatePayload
@@ -82,7 +82,7 @@ namespace DeterministicRollback.Tests.PlayMode
 
             // Wait for delivery (use WaitForSecondsRealtime for EditMode compatibility)
             yield return new WaitForSecondsRealtime(0.1f);
-            
+
             // Manually process packets (EditMode doesn't auto-call Update)
             FakeNetworkPipe.ProcessPackets();
 
@@ -95,7 +95,7 @@ namespace DeterministicRollback.Tests.PlayMode
         public IEnumerator FakeNetworkPipe_PacketLoss()
         {
             FakeNetworkPipe.Clear();
-            
+
             int receivedCount = 0;
             FakeNetworkPipe.OnInputBatchReceived += (batch) => receivedCount++;
 
@@ -120,7 +120,7 @@ namespace DeterministicRollback.Tests.PlayMode
         public IEnumerator FakeNetworkPipe_TimeOrderedDelivery()
         {
             FakeNetworkPipe.Clear();
-            
+
             var receivedTicks = new System.Collections.Generic.List<uint>();
             FakeNetworkPipe.OnStateReceived += (state) => receivedTicks.Add(state.tick);
 
@@ -131,10 +131,10 @@ namespace DeterministicRollback.Tests.PlayMode
             // Send packet 2 with LOW latency (50ms)
             var state2 = new StatePayload { tick = 2, confirmedInputTick = 0 };
             FakeNetworkPipe.SendState(state2, 50f, 0f);
-            
+
             // Wait for low-latency packet to be ready (use WaitForSecondsRealtime for EditMode compatibility)
             yield return new WaitForSecondsRealtime(0.06f);
-            
+
             // Manually process packets
             FakeNetworkPipe.ProcessPackets();
 
@@ -144,7 +144,7 @@ namespace DeterministicRollback.Tests.PlayMode
 
             // Wait for high-latency packet (use WaitForSecondsRealtime for EditMode compatibility)
             yield return new WaitForSecondsRealtime(0.15f);
-            
+
             // Manually process packets again
             FakeNetworkPipe.ProcessPackets();
 
@@ -156,7 +156,7 @@ namespace DeterministicRollback.Tests.PlayMode
         public IEnumerator FakeNetworkPipe_PauseHandling()
         {
             FakeNetworkPipe.Clear();
-            
+
             int receivedCount = 0;
             FakeNetworkPipe.OnInputBatchReceived += (batch) => receivedCount++;
 
@@ -175,7 +175,7 @@ namespace DeterministicRollback.Tests.PlayMode
 
             // Wait (in real time, but simulation is paused)
             yield return new WaitForSecondsRealtime(0.1f);
-            
+
             // Try to process packets (should be blocked by pause)
             FakeNetworkPipe.ProcessPackets();
 
@@ -187,7 +187,7 @@ namespace DeterministicRollback.Tests.PlayMode
 
             // Wait for delivery
             yield return new WaitForSeconds(0.05f);
-            
+
             // Manually process packets after unpause
             FakeNetworkPipe.ProcessPackets();
 
@@ -199,10 +199,10 @@ namespace DeterministicRollback.Tests.PlayMode
         public IEnumerator FakeNetworkPipe_MultiplePacketsSameFrame()
         {
             FakeNetworkPipe.Clear();
-            
+
             // Manually process packets
             FakeNetworkPipe.ProcessPackets();
-            
+
             var receivedTicks = new System.Collections.Generic.List<uint>();
             FakeNetworkPipe.OnStateReceived += (state) => receivedTicks.Add(state.tick);
 
@@ -215,7 +215,7 @@ namespace DeterministicRollback.Tests.PlayMode
 
             // Wait for delivery (use WaitForSecondsRealtime for EditMode compatibility)
             yield return new WaitForSecondsRealtime(0.05f);
-            
+
             // Manually process packets
             FakeNetworkPipe.ProcessPackets();
 
@@ -229,16 +229,16 @@ namespace DeterministicRollback.Tests.PlayMode
         {
             FakeNetworkPipe.Clear();
             Time.timeScale = 1f; // Reset time scale
-            
+
             // Clear event subscriptions
-            var eventField = typeof(FakeNetworkPipe).GetField("OnInputBatchReceived", 
+            var eventField = typeof(FakeNetworkPipe).GetField("OnInputBatchReceived",
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
             if (eventField != null)
             {
                 eventField.SetValue(null, null);
             }
 
-            eventField = typeof(FakeNetworkPipe).GetField("OnStateReceived", 
+            eventField = typeof(FakeNetworkPipe).GetField("OnStateReceived",
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
             if (eventField != null)
             {
