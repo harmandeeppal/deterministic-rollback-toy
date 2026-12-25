@@ -73,7 +73,7 @@ namespace DeterministicRollback.Tests.Editor
             UnityEngine.Object.DestroyImmediate(go);
         }
 
-#if UNITY_EDITOR // Reads whole-process memory, which is too noisy under .NET; HeadlessTests has an exact version.
+#if UNITY_EDITOR // Needs Unity's allocation recorder; HeadlessTests has its own version.
         [Test]
         public void Interpolation_ZeroGCLateUpdate()
         {
@@ -93,19 +93,33 @@ namespace DeterministicRollback.Tests.Editor
             interp.DebugSetClient(client);
 
             // Warm up
-            for (int i = 0; i < 10; i++) interp.LateUpdate();
+            for (int warm = 0; warm < 10; warm++) interp.LateUpdate();
 
-            GC.Collect();
-            long before = GC.GetTotalMemory(true);
-
-            for (int i = 0; i < 1000; i++) interp.LateUpdate();
-
-            long after = GC.GetTotalMemory(true);
-
-            // Allow small jitter (1KB) but expect no substantial allocations in LateUpdate
-            Assert.LessOrEqual(after - before, 1024);
+            // The editor sometimes adds one allocation of its own to a measurement, so take the cleanest of three.
+            // Code that allocates every frame fails all three.
+            int fewest = int.MaxValue;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                fewest = Math.Min(fewest, CountAllocations(() =>
+                {
+                    for (int i = 0; i < 1000; i++) interp.LateUpdate();
+                }));
+            }
+            Assert.AreEqual(0, fewest, "allocations in 1000 updates");
 
             UnityEngine.Object.DestroyImmediate(go);
+        }
+
+        private static int CountAllocations(Action action)
+        {
+            var recorder = UnityEngine.Profiling.Recorder.Get("GC.Alloc");
+            recorder.enabled = false; // discards anything recorded so far
+            recorder.FilterToCurrentThread();
+            recorder.enabled = true;
+            action();
+            recorder.enabled = false;
+            recorder.CollectFromAllThreads();
+            return recorder.sampleBlockCount;
         }
 #endif
     }
