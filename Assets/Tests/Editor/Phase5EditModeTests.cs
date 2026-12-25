@@ -56,7 +56,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Handshake_HandleWelcomePacket_SetsClientTickAndState()
         {
-            var serverState = new StatePayload { tick = 200, position = new Vector2(3,4), velocity = Vector2.zero, confirmedInputTick = 77 };
+            var serverState = new StatePayload { tick = 200, position = new Vector2(3, 4), velocity = Vector2.zero, confirmedInputTick = 77 };
             var welcome = new WelcomePacket { startTick = 200, startState = serverState };
 
             var client = new ClientEntity();
@@ -68,7 +68,7 @@ namespace DeterministicRollback.Tests.Editor
 
             Assert.AreEqual(expectedStart, client.CurrentTick);
             var stored = client.GetState(expectedStart - 1);
-            Assert.AreEqual(new Vector2(3,4), stored.position);
+            Assert.AreEqual(new Vector2(3, 4), stored.position);
             Assert.AreEqual(expectedStart - 1, stored.tick);
             Assert.AreEqual(77u, client.lastServerConfirmedInputTick);
         }

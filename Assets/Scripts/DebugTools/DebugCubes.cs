@@ -134,7 +134,7 @@ namespace DeterministicRollback.DebugTools
             {
                 Gizmos.color = new Color(1f, 0f, 0f, 0.7f); // Red with alpha
                 Gizmos.DrawLine(serverPos, clientPos);
-                
+
                 // Draw arrowhead at client end
                 Vector3 direction = errorVec.normalized;
                 Vector3 arrowLeft = clientPos - direction * 0.1f + Vector3.Cross(direction, Vector3.up) * 0.1f;

@@ -21,10 +21,10 @@ namespace DeterministicRollback.Core
 #endif
             // Apply input force
             current.velocity += (input.inputVector * FORCE) * FIXED_DELTA_TIME;
-            
+
             // Integrate velocity into position
             current.position += current.velocity * FIXED_DELTA_TIME;
-            
+
             // Update tick to match input
             current.tick = input.tick;
 #if UNITY_EDITOR

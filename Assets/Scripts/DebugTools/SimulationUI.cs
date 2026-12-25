@@ -90,7 +90,7 @@ namespace DeterministicRollback.DebugTools
             // Status Display
             GUILayout.Space(20);
             GUILayout.Label("=== STATUS ===", _labelStyle);
-            
+
             if (_serverEntity != null)
             {
                 GUILayout.Label($"Server Tick: {_serverEntity.ServerTick}", _labelStyle);
