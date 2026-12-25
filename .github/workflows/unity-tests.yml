@@ -1,6 +1,6 @@
 name: Unity Tests
 
-# Runs the EditMode and PlayMode suites in Unity on GitHub's machines.
+# Runs the EditMode and PlayMode suites in Unity on GitHub's machines, then builds the browser demo.
 # Skipped until the repository variable UNITY_CI is "true". Setup: Docs/unity-ci-setup.md
 
 on:
@@ -59,3 +59,41 @@ jobs:
         with:
           name: unity-test-results
           path: ${{ steps.tests.outputs.artifactsPath }}
+
+  web-build:
+    name: Build browser demo
+    needs: test # also keeps the two jobs from using the licence at once
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Free disk space for the Unity web image
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/swift
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: Library
+          key: Library-WebGL-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-WebGL-
+
+      - uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          cliVersion: v0.1.86
+          targetPlatform: WebGL
+          buildName: rollback-demo
+          versioning: None
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-demo
+          path: build/WebGL
+          if-no-files-found: error

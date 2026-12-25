@@ -20,6 +20,11 @@ Never commit the licence file or paste it into an issue, pull request or chat.
 
 Until step 4 the workflow is skipped. A skipped run means the Unity tests were **not run**, not that they passed.
 
+## Browser demo
+
+After the tests pass on `dev` or `main`, the workflow also builds the demo for the browser and attaches it to the run as
+`browser-demo`. It is not published anywhere yet.
+
 ## Why not a self-hosted runner
 
 This repository is public. A self-hosted runner executes whatever a workflow says on a personal computer, and a pull
