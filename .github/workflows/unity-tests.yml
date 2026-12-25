@@ -48,10 +48,12 @@ jobs:
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          # Coverage instrumentation could disturb the zero-allocation tests. Set here because the action's own
+          # coverageEnabled input passes a flag that this CLI version rejects.
+          GAME_CI_COVERAGE_ENABLED: 'false'
         with:
           cliVersion: v0.1.86
           testMode: all
-          coverageEnabled: false # instrumentation could disturb the zero-allocation tests
           githubToken: ${{ github.token }}
           checkName: Unity Test Results
 
