@@ -1,5 +1,7 @@
 # ACTIVE_CONTEXT.md: Current Session Status
 
+> **Out of date.** This describes January 2026, before the rollback fixes. See [AGENTS.md](../AGENTS.md) instead.
+
 **Last Updated:** January 13, 2026  
 **Project Version:** 10.0.0  
 **Status:** Phase 10 Complete - All 83 Tests Passing (Documentation & GC Verification)  
