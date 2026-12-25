@@ -1,0 +1,231 @@
+using System.Collections.Generic;
+using DeterministicRollback.Entities;
+using DeterministicRollback.Networking;
+using DeterministicRollback.Rendering;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace DeterministicRollback.HeadlessTests
+{
+    /// <summary>
+    /// Client and server running together over the simulated network, with seeded packet loss.
+    /// Prediction error compares what the client showed when it first simulated a tick (or last corrected
+    /// it before moving on) with what the server later computed for that same tick.
+    /// </summary>
+    public class EndToEndTests
+    {
+        private const float Dt = ClientEntity.FIXED_DELTA_TIME;
+        private const int Second = 60;
+
+        private ClientEntity _client;
+        private ServerEntity _server;
+        private Dictionary<uint, Vector2> _shown;
+        private Dictionary<uint, float> _errors;
+        private int _serverTicksWithInput;
+
+        [SetUp]
+        public void SetUp()
+        {
+            FakeNetworkPipe.Clear();
+            Time.unscaledTime = 0f;
+            Random.InitState(12345);
+
+            _server = new GameObject("server").AddComponent<ServerEntity>();
+            _client = new ClientEntity { UseAutoMove = true };
+            _shown = new Dictionary<uint, Vector2>();
+            _errors = new Dictionary<uint, float>();
+        }
+
+        private static void SetNetwork(float latencyMs, float loss)
+        {
+            FakeNetworkPipe.Instance.LatencyMs = latencyMs;
+            FakeNetworkPipe.Instance.PacketLossChance = loss;
+        }
+
+        private void Run(int frames)
+        {
+            _serverTicksWithInput = 0;
+            _errors.Clear();
+            for (int i = 0; i < frames; i++)
+            {
+                Time.unscaledTime += Dt;
+                FakeNetworkPipe.ProcessPackets();
+
+                if (_server.ServerInputBuffer.Contains(_server.ServerTick)) _serverTicksWithInput++;
+                _server.UpdateWithDelta(Dt);
+                uint tick = _server.CurrentState.tick;
+                if (_shown.TryGetValue(tick, out Vector2 shown))
+                {
+                    _errors[tick] = Vector2.Distance(shown, _server.CurrentState.position);
+                }
+
+                _client.UpdateWithDelta(Dt);
+                _shown[_client.CurrentTick] = _client.GetState(_client.CurrentTick).position;
+            }
+        }
+
+        private float WorstError()
+        {
+            Assert.IsNotEmpty(_errors, "the server never reached a tick the client had predicted");
+            float worst = 0f;
+            foreach (float error in _errors.Values) worst = System.Math.Max(worst, error);
+            return worst;
+        }
+
+        [Test]
+        public void Client_WaitsForTheWelcomeBeforeSimulating()
+        {
+            SetNetwork(100f, 0f);
+            _client.Connect();
+
+            Run(6); // 100ms: the request has only just arrived
+            Assert.IsFalse(_client.HasJoined);
+            Assert.AreEqual(0u, _client.CurrentTick);
+
+            Run(10);
+            Assert.IsTrue(_client.HasJoined);
+            Assert.Greater(_client.CurrentTick, _server.ServerTick);
+        }
+
+        [TestCase(0f)]
+        [TestCase(50f)]
+        [TestCase(200f)]
+        [TestCase(1000f)]
+        public void WithoutLoss_EveryInputArrivesAndPredictionIsExact(float latencyMs)
+        {
+            SetNetwork(latencyMs, 0f);
+            _client.Connect();
+            Run(10 * Second); // join and settle
+
+            Run(10 * Second);
+
+            Assert.AreEqual(10 * Second, _serverTicksWithInput);
+            Assert.LessOrEqual(WorstError(), ClientEntity.RECONCILIATION_TOLERANCE);
+        }
+
+        [TestCase(0.1f)]
+        [TestCase(0.5f)]
+        public void WithLoss_PredictionStaysClose(float loss)
+        {
+            SetNetwork(50f, loss);
+            _client.Connect();
+            Run(5 * Second);
+
+            Run(30 * Second);
+
+            Assert.Less(WorstError(), 0.5f);
+        }
+
+        [Test]
+        public void ForcedDesync_IsCorrected()
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            Run(5 * Second);
+
+            _server.ForceDesync();
+            Run(Second / 2);
+            Assert.Greater(WorstError(), 0.9f, "the desync should be visible at first");
+
+            Run(5 * Second);
+            Assert.LessOrEqual(WorstError(), ClientEntity.RECONCILIATION_TOLERANCE);
+        }
+
+        [Test]
+        public void LatencyRaisedMidSession_ClientRejoinsAndRecovers()
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            Run(5 * Second);
+
+            SetNetwork(300f, 0f);
+            Run(5 * Second);
+
+            Run(5 * Second);
+            Assert.AreEqual(5 * Second, _serverTicksWithInput);
+            Assert.LessOrEqual(WorstError(), ClientEntity.RECONCILIATION_TOLERANCE);
+        }
+
+        [Test]
+        public void ClientStall_ClientRejoinsAndRecovers()
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            Run(5 * Second);
+
+            for (int i = 0; i < 2 * Second; i++) // client frozen, server carries on
+            {
+                Time.unscaledTime += Dt;
+                FakeNetworkPipe.ProcessPackets();
+                _server.UpdateWithDelta(Dt);
+            }
+            Run(5 * Second);
+
+            Run(5 * Second);
+            Assert.AreEqual(5 * Second, _serverTicksWithInput);
+            Assert.LessOrEqual(WorstError(), ClientEntity.RECONCILIATION_TOLERANCE);
+        }
+
+        [Test]
+        public void SameSeed_GivesIdenticalRuns()
+        {
+            Vector2 RunOnce()
+            {
+                SetUp();
+                SetNetwork(50f, 0.3f);
+                _client.Connect();
+                Run(10 * Second);
+                return _client.GetState(_client.CurrentTick).position;
+            }
+
+            Assert.AreEqual(RunOnce(), RunOnce());
+        }
+
+        [Test]
+        public void DisconnectedClient_IgnoresTheNetwork()
+        {
+            _client.Connect();
+            _client.Disconnect();
+            Run(10);
+            Assert.IsFalse(_client.HasJoined);
+        }
+
+        [Test]
+        public void Interpolation_AllocatesNothing()
+        {
+            _client.Connect();
+            Run(Second);
+            var view = new GameObject("view").AddComponent<InterpolatedEntity>();
+            view.DebugSetClient(_client);
+            view.LateUpdate();
+
+            long before = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++) view.LateUpdate();
+            long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.AreEqual(0, allocated);
+        }
+
+        [Test]
+        public void ConnectedSession_AllocatesNothing()
+        {
+            SetNetwork(50f, 0.5f);
+            _client.Connect();
+            Run(5 * Second);
+
+            long before = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++)
+            {
+                Time.unscaledTime += Dt;
+                FakeNetworkPipe.ProcessPackets();
+                _server.UpdateWithDelta(Dt);
+                _client.UpdateWithDelta(Dt);
+            }
+
+            // Read before asserting: Assert.AreEqual boxes its arguments.
+            long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.AreEqual(0, allocated);
+        }
+    }
+}

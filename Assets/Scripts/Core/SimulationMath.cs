@@ -16,6 +16,9 @@ namespace DeterministicRollback.Core
         /// </summary>
         public static void Integrate(ref StatePayload current, ref InputPayload input)
         {
+#if UNITY_EDITOR
+            UnityEngine.Profiling.Profiler.BeginSample("SimulationMath.Integrate");
+#endif
             // Apply input force
             current.velocity += (input.inputVector * FORCE) * FIXED_DELTA_TIME;
             
@@ -24,6 +27,9 @@ namespace DeterministicRollback.Core
             
             // Update tick to match input
             current.tick = input.tick;
+#if UNITY_EDITOR
+            UnityEngine.Profiling.Profiler.EndSample();
+#endif
         }
     }
 }

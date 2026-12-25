@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Runs the simulation without Unity: compiles the real game source against the small
+    UnityEngine stand-in in UnityStubs.cs. Lives outside Assets/ so Unity ignores it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Unity assigns serialized fields itself, so "never assigned" is noise here. -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../Assets/Scripts/Core/*.cs" LinkBase="Core" />
+    <Compile Include="../Assets/Scripts/Networking/*.cs" LinkBase="Networking" />
+    <Compile Include="../Assets/Scripts/Entities/*.cs" LinkBase="Entities" />
+    <Compile Include="../Assets/Scripts/DebugTools/PredictionErrorHistory.cs" LinkBase="DebugTools" />
+    <!-- The EditMode tests that need no editor-only API also run here. -->
+    <Compile Include="../Assets/Tests/Editor/Phase1*.cs" LinkBase="EditMode" />
+    <Compile Include="../Assets/Tests/Editor/Phase2*.cs" LinkBase="EditMode" />
+    <Compile Include="../Assets/Tests/Editor/Phase3*.cs" LinkBase="EditMode" />
+    <Compile Include="../Assets/Tests/Editor/Phase4*.cs" LinkBase="EditMode" />
+    <Compile Include="../Assets/Tests/Editor/Phase5*.cs" LinkBase="EditMode" />
+    <Compile Include="../Assets/Tests/Editor/Phase6*.cs" LinkBase="EditMode" />
+    <Compile Include="../Assets/Tests/Editor/Phase7*.cs" LinkBase="EditMode" />
+    <!-- PlayMode tests that never wait for a frame. -->
+    <Compile Include="../Assets/Tests/PlayMode/Phase9*.cs" LinkBase="PlayMode" />
+  </ItemGroup>
+
+</Project>

@@ -73,6 +73,7 @@ namespace DeterministicRollback.Tests.Editor
             UnityEngine.Object.DestroyImmediate(go);
         }
 
+#if UNITY_EDITOR // Reads whole-process memory, which is too noisy under .NET; HeadlessTests has an exact version.
         [Test]
         public void Interpolation_ZeroGCLateUpdate()
         {
@@ -106,5 +107,6 @@ namespace DeterministicRollback.Tests.Editor
 
             UnityEngine.Object.DestroyImmediate(go);
         }
+#endif
     }
 }

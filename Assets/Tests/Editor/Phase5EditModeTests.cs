@@ -106,8 +106,6 @@ namespace DeterministicRollback.Tests.Editor
             // Setup client and server
             var client = new ClientEntity();
             client.Initialize();
-            client.latencyMs = 0f;
-            client.lossChance = 0f;
             client.InputProvider = () => Vector2.right;
 
             var go = new GameObject("ServerEntity_TestGO");
