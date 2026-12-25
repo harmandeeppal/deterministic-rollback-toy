@@ -6,10 +6,8 @@ using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.Editor
 {
-    /// <summary>
-    /// Phase 3 tests - Client entity simulation with time accumulator and redundant input.
-    /// </summary>
-    public class Phase3EditModeTests
+    /// <summary>The client's fixed-step loop and input sending.</summary>
+    public class ClientEntityTests
     {
         [SetUp]
         public void SetUp()
@@ -84,12 +82,6 @@ namespace DeterministicRollback.Tests.Editor
             Assert.Greater(received, 0);
         }
 
-        // Negative tests moved to `Assets/Tests/Editor/Phase3EditModeNegativeTests.cs`
-        // See: ClientEntity_SpiralGuard_PreservesAccumulator (boundary/backlog) and RingBuffer_Wraparound_ThrowsGhostDataException (ghost-data protection) for negative test coverage.
-
-        // Negative tests moved to `Assets/Tests/Editor/Phase3EditModeNegativeTests.cs`
-        // See: RingBuffer_Wraparound_ThrowsGhostDataException (ghost-data protection) and related tests.
-
 #if UNITY_EDITOR
         [Test]
         public void ClientEntity_ZeroGC_PerTick()
@@ -104,5 +96,22 @@ namespace DeterministicRollback.Tests.Editor
             Assert.AreEqual(0L, allocAfter - allocBefore, "Per-tick Update allocated GC memory");
         }
 #endif
+
+        [Test]
+        public void ClientEntity_SpiralGuard_PreservesAccumulator()
+        {
+            var client = new ClientEntity();
+            client.Initialize();
+
+            // Simulate 20 ticks worth of deltaTime in one frame
+            client.UpdateWithDelta(20f / 60f);
+
+            // Should clamp to MAX_TICKS_PER_FRAME (10)
+            Assert.AreEqual(10u, client.CurrentTick);
+
+            // Next call with no additional time should process the backlog (remaining 10 ticks)
+            client.UpdateWithDelta(0f);
+            Assert.AreEqual(20u, client.CurrentTick);
+        }
     }
 }

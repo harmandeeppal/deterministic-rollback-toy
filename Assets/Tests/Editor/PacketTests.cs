@@ -5,14 +5,9 @@ using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.Editor
 {
-    /// <summary>
-    /// Phase 2 Edit Mode tests - Pure value-type tests (Packet, InputBatch).
-    /// These tests have no timing/coroutine dependencies and run fast in Edit Mode.
-    /// </summary>
-    public class Phase2EditModeTests
+    /// <summary>Packets and input batches as plain values.</summary>
+    public class PacketTests
     {
-        // ========== Step 2.1: Packet & InputBatch Tests ==========
-
         [Test]
         public void Packet_ValueTypeSemantics()
         {
@@ -69,30 +64,6 @@ namespace DeterministicRollback.Tests.Editor
             // Original should be unchanged (value semantics)
             Assert.AreEqual(100u, batch1.Get(0).tick);
             Assert.AreEqual(200u, batch2.Get(0).tick);
-        }
-
-        [Test]
-        public void FakeNetworkPipe_ClearMethod()
-        {
-            FakeNetworkPipe.Clear();
-
-            var testBatch = new InputBatch { count = 1 };
-            var testState = new StatePayload { tick = 1, confirmedInputTick = 0 };
-
-            // Send packets
-            FakeNetworkPipe.SendInput(testBatch, 1000f, 0f); // Long latency
-            FakeNetworkPipe.SendState(testState, 1000f, 0f);
-
-            // Verify packets are pending
-            Assert.Greater(FakeNetworkPipe.GetPendingInputCount(), 0);
-            Assert.Greater(FakeNetworkPipe.GetPendingStateCount(), 0);
-
-            // Clear
-            FakeNetworkPipe.Clear();
-
-            // Verify cleared
-            Assert.AreEqual(0, FakeNetworkPipe.GetPendingInputCount());
-            Assert.AreEqual(0, FakeNetworkPipe.GetPendingStateCount());
         }
     }
 }

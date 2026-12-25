@@ -1,14 +1,15 @@
 using System.Collections;
 using NUnit.Framework;
-using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine;
+using DeterministicRollback.Core;
 using DeterministicRollback.Entities;
 using DeterministicRollback.Rendering;
-using DeterministicRollback.Core;
 
 namespace DeterministicRollback.Tests.PlayMode
 {
-    public class Phase7PlayModeTests
+    /// <summary>Turning extrapolation on and off while playing.</summary>
+    public class ExtrapolationToggleTests
     {
         [UnityTest]
         public IEnumerator Interpolation_PlayMode_UI_Toggle_Extrapolation()

@@ -12,8 +12,8 @@ clear code and honest documentation matter as much as features. Start with [READ
 | `Assets/Scripts/Entities` | `ServerEntity`, `ClientEntity` (prediction, rollback), `ClientSession` (joining), `InterpolatedEntity` |
 | `Assets/Scripts/DebugTools` | `RollbackDemo` builds the whole demo scene in code; controls and error graph |
 | `Assets/Tests` | Unity EditMode and PlayMode suites |
-| `HeadlessTests` | Compiles the real source against `UnityStubs.cs`, so most tests run without Unity |
-| `Docs` | [Design notes](Docs/design-notes.md), [decisions](Docs/adr/), [known debt](Docs/technical-debt.md), [Unity CI](Docs/unity-ci-setup.md) |
+| `tests/headless` | Compiles the real source against `UnityStubs.cs`, so most tests run without Unity |
+| `docs` | [Design notes](docs/design-notes.md), [decisions](docs/adr/), [known debt](docs/technical-debt.md), [Unity CI](docs/unity-ci-setup.md) |
 
 Ignore `AgenticDevelopment/`. It holds planning notes from January 2026 that no longer match the code.
 
@@ -22,8 +22,8 @@ Ignore `AgenticDevelopment/`. It holds planning notes from January 2026 that no 
 Both need the .NET 10 SDK, not Unity:
 
 ```
-dotnet test HeadlessTests
-dotnet format whitespace . --folder --include Assets/Scripts/ Assets/Tests/ HeadlessTests/ --verify-no-changes
+dotnet test tests/headless
+dotnet format whitespace . --folder --include Assets/Scripts/ Assets/Tests/ tests/headless/ --verify-no-changes
 ```
 
 Keep the trailing slashes in the second command. Without them it checks nothing and passes.
@@ -38,13 +38,13 @@ Unity's own suites run on GitHub for every pull request. To run them locally, us
 - Client and server must both step through `SimulationMath`, or predictions will never match.
 - Hot paths allocate no memory: no LINQ, closures, boxing or new collections per tick or frame. Tests enforce this.
 - The client runs ahead of the server so inputs arrive in time. Read
-  [ADR-016](Docs/adr/adr-016-join-and-rejoin.md) before changing how it joins.
+  [ADR-016](docs/adr/adr-016-join-and-rejoin.md) before changing how it joins.
 
 ## Pitfalls
 
 - Shapes made in code do not bring their shader into a build and render bright pink. `MainScene` references
   `DemoSurface.mat` for this reason.
-- `HeadlessTests` can pass while Unity fails. A new `UnityEngine` call may need adding to `UnityStubs.cs`.
+- `tests/headless` can pass while Unity fails. A new `UnityEngine` call may need adding to `UnityStubs.cs`.
 - Every file under `Assets` needs its `.meta` file. Move and rename them together.
 - `Time.unscaledTime` stands still in EditMode, so `FakeNetworkPipe` uses another clock there.
 - A few rollbacks at 0% loss while the browser demo loads come from slow frames. They should stop once it settles.
@@ -56,7 +56,7 @@ Unity's own suites run on GitHub for every pull request. To run them locally, us
 1. Branch from `dev`. Never push to `dev` or `main`, and never force-push.
 2. For a bug, write a test that fails first.
 3. One logical change per commit, with a Conventional Commits message (`fix: ...`, `docs: ...`) of up to 72 characters.
-4. Update `CHANGELOG.md`, and `Docs/technical-debt.md` if you add or pay off debt. Record design decisions in `Docs/adr/`.
+4. Update `CHANGELOG.md`, and `docs/technical-debt.md` if you add or pay off debt. Record design decisions in `docs/adr/`.
 5. Open a pull request into `dev` (squash merge). Releases go from `dev` to `main` with a merge commit.
 6. "Simulation tests (no Unity)" and "Run Unity Tests" must pass. **A skipped check was not run.** Say so, and never
    report it as passed.

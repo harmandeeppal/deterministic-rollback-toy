@@ -10,7 +10,7 @@ namespace DeterministicRollback.HeadlessTests
 {
     /// <summary>
     /// Times one correction: roll back, then replay the given number of ticks. Run on demand:
-    /// dotnet test HeadlessTests -c Release --filter "FullyQualifiedName~ReplayBenchmark" --logger "console;verbosity=detailed"
+    /// dotnet test tests/headless -c Release --filter "FullyQualifiedName~ReplayBenchmark" --logger "console;verbosity=detailed"
     /// </summary>
     [Explicit("Timing depends on the machine")]
     public class ReplayBenchmark

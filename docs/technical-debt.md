@@ -9,5 +9,4 @@ Known shortcuts, most important first. Remove an entry when it is fixed.
 | Rendering trails the prediction by two ticks | 17 ms more delay than needed | Interpolate up to `CurrentTick` |
 | Corrections and rejoins are not smoothed | Visible jumps | Blend the rendered position over a few frames |
 | Simulated network is static and shared | One client only, and tests must clear it | Make it an instance passed to client and server |
-| Test files are named after phases, not behaviour | Hard to find the test for a feature | Rename them, keeping the `.meta` files |
 | Unused AI packages in `Packages/manifest.json` | Slower import and build | Remove them and rerun the Unity suites |

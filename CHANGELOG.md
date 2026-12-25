@@ -9,9 +9,9 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Playable demo scene with controls and a live prediction-error graph.
 - The demo can be [played in a browser](https://harmandeeppal.github.io/deterministic-rollback-toy/), and is republished whenever `main` changes.
 - Unity's EditMode and PlayMode suites run on GitHub Actions for every pull request into `dev` or `main`.
-- `HeadlessTests`: runs the simulation without Unity, on GitHub Actions for every pull request.
+- `tests/headless`: runs the simulation without Unity, on GitHub Actions for every pull request.
 - Joining the server through a request and welcome packet, and rejoining when the client falls out of step
-  ([ADR-016](Docs/adr/adr-016-join-and-rejoin.md)).
+  ([ADR-016](docs/adr/adr-016-join-and-rejoin.md)).
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.
 
 ### Changed

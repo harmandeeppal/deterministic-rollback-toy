@@ -8,7 +8,7 @@
 
 **[Play the demo in your browser](https://harmandeeppal.github.io/deterministic-rollback-toy/)** (best on a computer, about 10 MB)
 
-![The demo: forced desyncs and 30% packet loss, each corrected by a rollback](Docs/images/rollback-demo.gif)
+![The demo: forced desyncs and 30% packet loss, each corrected by a rollback](docs/images/rollback-demo.gif)
 
 ## What it shows
 
@@ -53,13 +53,13 @@ The client runs a few ticks ahead of the server, so its inputs arrive before the
 | Client always predicts | Movement feels instant | Large corrections are visible |
 | Rejoin when out of step | Recovers from freezes and latency rises | A visible jump |
 
-More detail: [design notes](Docs/design-notes.md), [how joining works](Docs/adr/adr-016-join-and-rejoin.md) and [known debt](Docs/technical-debt.md).
+More detail: [design notes](docs/design-notes.md), [how joining works](docs/adr/adr-016-join-and-rejoin.md) and [known debt](docs/technical-debt.md).
 
 ## Performance
 
 ### Allocations
 
-**Hot paths allocate 0 bytes.** `HeadlessTests` asserts this over 1,000 frames of a connected session at 50% packet loss, and separately for interpolation. That is measured on .NET 10. In Unity, `Phase10GCVerificationTests` and `Phase7EditModeTests` check the same with Unity's own allocation recorder.
+**Hot paths allocate 0 bytes.** `tests/headless` asserts this over 1,000 frames of a connected session at 50% packet loss, and separately for interpolation. That is measured on .NET 10. In Unity, `AllocationTests` and `InterpolatedEntityTests` check the same with Unity's own allocation recorder.
 
 ### Replay Cost
 
@@ -74,7 +74,7 @@ When a prediction was wrong, the client rolls back and replays every tick since.
 Measured on an AMD Ryzen 7 7730U with .NET 10 in Release, 5,000 samples each. Unity's runtime will differ, and real game physics would cost far more than this point mass. To reproduce:
 
 ```
-dotnet test HeadlessTests -c Release --filter "FullyQualifiedName~ReplayBenchmark" --logger "console;verbosity=detailed"
+dotnet test tests/headless -c Release --filter "FullyQualifiedName~ReplayBenchmark" --logger "console;verbosity=detailed"
 ```
 
 Two limits keep the client from falling into a spiral: it simulates at most 10 ticks per frame, and a correction older than `MAX_RESIM_STEPS` (300 ticks) snaps to the server's state instead of replaying.
@@ -83,14 +83,14 @@ Two limits keep the client from falling into a spiral: it simulates at most 10 t
 
 | Suite | Tests | Where it runs | Status |
 |---|---|---|---|
-| `HeadlessTests` | 91 | GitHub Actions, or any machine with .NET | See the badge at the top |
+| `tests/headless` | 91 | GitHub Actions, or any machine with .NET | See the badge at the top |
 | EditMode and PlayMode | 84 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
 
-`HeadlessTests` includes 61 of the 84 Unity tests, plus regression and end-to-end tests of its own.
+`tests/headless` includes 61 of the 84 Unity tests, plus regression and end-to-end tests of its own.
 
 **Run without Unity** (needs the .NET 10 SDK):
 ```
-dotnet test HeadlessTests
+dotnet test tests/headless
 ```
 Compiles the real simulation source against a small `UnityEngine` stand-in, then runs most of the Unity tests plus
 end-to-end client/server tests with seeded packet loss. CI runs this on every pull request.

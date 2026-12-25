@@ -1,17 +1,14 @@
-using NUnit.Framework;
-using UnityEngine;
-using UnityEngine.TestTools;
 using System.Collections;
+using NUnit.Framework;
+using UnityEngine.TestTools;
+using UnityEngine;
 using DeterministicRollback.Core;
 using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.PlayMode
 {
-    /// <summary>
-    /// Phase 2 Play Mode tests - FakeNetworkPipe integration tests with coroutines.
-    /// These tests require Play Mode runtime for timing/event simulation.
-    /// </summary>
-    public class Phase2PlayModeTests
+    /// <summary>Simulated latency, loss, ordering and pausing over real time.</summary>
+    public class FakeNetworkPipeDeliveryTests
     {
         private float _testStartTime;
 
@@ -22,7 +19,28 @@ namespace DeterministicRollback.Tests.PlayMode
             Time.timeScale = 1f;
         }
 
-        // ========== Step 2.2: FakeNetworkPipe Runtime Tests ==========
+        // Cleanup after tests
+        [TearDown]
+        public void TearDown()
+        {
+            FakeNetworkPipe.Clear();
+            Time.timeScale = 1f; // Reset time scale
+
+            // Clear event subscriptions
+            var eventField = typeof(FakeNetworkPipe).GetField("OnInputBatchReceived",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (eventField != null)
+            {
+                eventField.SetValue(null, null);
+            }
+
+            eventField = typeof(FakeNetworkPipe).GetField("OnStateReceived",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (eventField != null)
+            {
+                eventField.SetValue(null, null);
+            }
+        }
 
         [UnityTest]
         public IEnumerator FakeNetworkPipe_SendAndReceiveInput()
@@ -221,29 +239,6 @@ namespace DeterministicRollback.Tests.PlayMode
 
             // All packets should be delivered
             Assert.AreEqual(5, receivedTicks.Count, "All 5 packets should be delivered");
-        }
-
-        // Cleanup after tests
-        [TearDown]
-        public void TearDown()
-        {
-            FakeNetworkPipe.Clear();
-            Time.timeScale = 1f; // Reset time scale
-
-            // Clear event subscriptions
-            var eventField = typeof(FakeNetworkPipe).GetField("OnInputBatchReceived",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            if (eventField != null)
-            {
-                eventField.SetValue(null, null);
-            }
-
-            eventField = typeof(FakeNetworkPipe).GetField("OnStateReceived",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            if (eventField != null)
-            {
-                eventField.SetValue(null, null);
-            }
         }
     }
 }
