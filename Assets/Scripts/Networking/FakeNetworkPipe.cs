@@ -50,7 +50,7 @@ namespace DeterministicRollback.Networking
                 {
                     var go = new GameObject("FakeNetworkPipe");
                     _instance = go.AddComponent<FakeNetworkPipe>();
-                    
+
                     // Only use DontDestroyOnLoad in PlayMode
                     if (Application.isPlaying)
                     {

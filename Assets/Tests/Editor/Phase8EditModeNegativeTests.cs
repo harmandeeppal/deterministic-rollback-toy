@@ -180,7 +180,7 @@ namespace DeterministicRollback.Tests.Editor
             // Setup: Create two states in buffer
             var s0 = new StatePayload { tick = 0u, position = new Vector2(0f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
             var s1 = new StatePayload { tick = 1u, position = new Vector2(1f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
-            
+
             clientEntity.StateBuffer[0] = s0;
             clientEntity.StateBuffer[1] = s1;
             clientEntity.DebugSetCurrentTick(2);
@@ -196,11 +196,11 @@ namespace DeterministicRollback.Tests.Editor
             // Assert: Blue cube (render) is 1 tick behind green cube (client prediction)
             // At tick 2 with 50% timer, blue should be interpolated between tick 0 and 1 (≈ 0.5f)
             // Green should be at tick 2, but StateBuffer[2] is not set, so it defaults to tick 1 position (1.0f)
-            
+
             // The exact position depends on interpolation logic, verify render exists
             Assert.IsNotNull(renderPos, "Render position should be valid");
             Assert.IsNotNull(clientPos, "Client position should be valid");
-            
+
             // Verify both positions are reasonable (between 0 and 2, since buffer has ticks 0 and 1)
             Assert.LessOrEqual(renderPos.x, clientPos.x + 0.5f, "Render should not exceed client position significantly");
 

@@ -129,20 +129,20 @@ namespace DeterministicRollback.DebugTools
         public static bool ValidateZeroAllocations()
         {
             long before = Profiler.GetTotalAllocatedMemoryLong();
-            
+
             // Force GC collection to get accurate baseline
             System.GC.Collect();
             System.GC.WaitForPendingFinalizers();
             System.GC.Collect();
-            
+
             before = Profiler.GetTotalAllocatedMemoryLong();
-            
+
             // Simulate one frame of hot path execution
             // (In actual test, call simulation methods here)
-            
+
             long after = Profiler.GetTotalAllocatedMemoryLong();
             long delta = after - before;
-            
+
             return delta == 0;
         }
     }

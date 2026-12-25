@@ -75,7 +75,7 @@ namespace DeterministicRollback.Tests.Editor
         public void FakeNetworkPipe_ClearMethod()
         {
             FakeNetworkPipe.Clear();
-            
+
             var testBatch = new InputBatch { count = 1 };
             var testState = new StatePayload { tick = 1, confirmedInputTick = 0 };
 
