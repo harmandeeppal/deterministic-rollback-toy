@@ -6,7 +6,7 @@ Notable changes, newest first. The project has no numbered releases yet.
 
 ### Added
 - Playable demo scene with controls and a live prediction-error graph. Not yet run in Unity.
-- `HeadlessTests`: runs the simulation without Unity, on GitHub Actions for every push and pull request.
+- `HeadlessTests`: runs the simulation without Unity, on GitHub Actions for every pull request.
 - Joining the server through a request and welcome packet, and rejoining when the client falls out of step
   ([ADR-016](Docs/adr/adr-016-join-and-rejoin.md)).
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.

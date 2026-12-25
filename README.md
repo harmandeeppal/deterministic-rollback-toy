@@ -2,7 +2,7 @@
 
 **A reference implementation of Client-Side Prediction and Server Reconciliation for low-latency multiplayer games.**
 
-[![Headless tests](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml/badge.svg?branch=dev)](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml)
+[![Headless tests](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml/badge.svg?branch=main)](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml)
 [![Unity](https://img.shields.io/badge/Unity-6000.3.2f1-blue)](https://unity.com/)
 
 ## What it shows
@@ -87,7 +87,7 @@ Two limits keep the client from falling into a spiral: it simulates at most 10 t
 dotnet test HeadlessTests
 ```
 Compiles the real simulation source against a small `UnityEngine` stand-in, then runs most of the Unity tests plus
-end-to-end client/server tests with seeded packet loss. CI runs this on every push.
+end-to-end client/server tests with seeded packet loss. CI runs this on every pull request.
 
 **Run in Unity:**
 ```
