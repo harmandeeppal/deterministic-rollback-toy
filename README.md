@@ -2,20 +2,19 @@
 
 **A reference implementation of Client-Side Prediction and Server Reconciliation for low-latency multiplayer games.**
 
-[![Tests](https://img.shields.io/badge/tests-83%2F83%20passing-brightgreen)](Assets/Tests/)
+[![Headless tests](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml/badge.svg?branch=dev)](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml)
 [![Unity](https://img.shields.io/badge/Unity-6000.3.2f1-blue)](https://unity.com/)
-[![Zero-GC](https://img.shields.io/badge/GC-0%20bytes-success)](#performance-profile)
 
 ---
 
 ## 🎯 The Problem
 
-In Mixed Reality and competitive multiplayer games, **Round-Trip Time (RTT) destroys presence and responsiveness**. Consider a player at 150ms ping:
+In Mixed Reality and competitive multiplayer games, **Round-Trip Time (RTT) destroys presence and responsiveness**. Consider a player at 150ms ping (the round trip):
 
 1. **Player presses "Jump"** → Input sent to server
-2. **150ms later** → Server receives input, simulates jump, sends state back
-3. **150ms later** → Client receives state, player finally sees jump
-4. **Total delay: 300ms** → Game feels sluggish and unresponsive
+2. **75ms later** → Server receives input, simulates jump, sends state back
+3. **75ms later** → Client receives state, player finally sees jump
+4. **Total delay: 150ms**, plus up to a tick at each end → Game feels sluggish and unresponsive
 
 Traditional lockstep synchronization compounds this problem:
 - All clients must wait for the slowest client (Head-of-Line blocking)
@@ -28,13 +27,13 @@ Traditional lockstep synchronization compounds this problem:
 
 ## 💡 The Solution: Server Authority with Client-Side Prediction
 
-This project implements the **Gold Standard** networking architecture used in competitive games (Overwatch, Rocket League, VALORANT):
+This project implements server authority with client-side prediction, the approach used by many competitive games:
 
 ### Core Principles
 
 1. **Server is the Single Source of Truth**
    - Server runs an independent 60Hz simulation
-   - Server never rollbacks (authoritative physics)
+   - Server never rolls back (authoritative physics)
    - Clients reconcile to server state, not vice versa
 
 2. **Client Predicts Optimistically**
@@ -43,7 +42,7 @@ This project implements the **Gold Standard** networking architecture used in co
    - When server state arrives, client rewinds and replays if prediction was wrong
 
 3. **Graceful Degradation Under Packet Loss**
-   - Inputs sent unreliably with 3-tick redundancy (survives 66% packet loss)
+   - Each input is sent three times, so losing up to two packets in a row costs nothing
    - States sent unreliably (interpolation tolerates drops)
    - No Head-of-Line blocking (UDP semantics)
 
@@ -52,7 +51,7 @@ This project implements the **Gold Standard** networking architecture used in co
 - **Input lag hidden:** Players see immediate response (0ms)
 - **Server authority maintained:** Physics corrections override client predictions
 - **Packet loss resilient:** System continues functioning under network stress
-- **Scalable:** Server clock independent of client framerates
+- **Independent:** Server clock does not depend on client framerates
 
 ---
 
@@ -74,10 +73,17 @@ Open the project in Unity 6000.3.2f1, open `Assets/Scenes/MainScene.unity` and p
 **Decision:** Send inputs unreliably with 3-tick redundancy instead of TCP reliable delivery.
 
 **Rationale:**
-- **3-tick window covers typical RTT:** At 60Hz, 3 ticks = 50ms redundancy. Typical RTT (100-200ms) gives multiple chances for delivery.
-- **Survives 66% packet loss:** Probability of all 3 packets being lost = 0.33³ = 3.6% (vs 33% with single send).
+- **Survives short bursts:** An input is lost only if three packets in a row are lost. A repeat arrives one or two ticks later, which the client's two spare ticks of lead allow for.
+- **Cuts input loss sharply:** With independent loss, an input goes missing with probability loss³:
+
+  | Packet loss | One send | Three sends |
+  |---|---|---|
+  | 10% | 10% | 0.1% |
+  | 33% | 33% | 3.6% |
+  | 50% | 50% | 12.5% |
+
 - **Lower latency than TCP:** No retransmission delays. Packet arrives immediately or gets dropped.
-- **Bandwidth trade-off acceptable:** 3x input bandwidth (2.16 KB/s → 3.84 KB/s) is negligible compared to avoiding TCP overhead.
+- **Bandwidth trade-off acceptable:** input traffic rises from 2.40 to 3.84 KB/s including headers, which is small compared to avoiding TCP overhead.
 
 **Example:**
 ```
@@ -94,22 +100,22 @@ If packet at Tick 100 is lost, server still receives Input100 in Tick 101 or 102
 **Decision:** Server runs its own 60Hz time accumulator, independent of client inputs.
 
 **Rationale:**
-- **Graceful degradation:** If a client disconnects, server continues simulating. Other clients unaffected.
-- **Multi-client scaling:** Server doesn't wait for slowest client. Each client reconciles independently.
+- **Graceful degradation:** If the client disconnects or lags, the server continues simulating.
+- **Room to grow:** Nothing in the clock waits for a client. The demo itself supports one client.
 - **Lockstep comparison:** In lockstep, one laggy client blocks everyone. Here, only the laggy client experiences corrections.
 
-**Server Prediction:** When client input is missing, server predicts (repeat last input or zero). Client reconciles when state arrives.
+**Server Prediction:** When client input is missing, server repeats the previous tick's input, or uses zero if that is missing too. Client reconciles when state arrives.
 
 ---
 
-### Why 1-Tick Interpolation Delay?
+### Why Interpolate Behind the Simulation?
 
-**Decision:** Render interpolates between two completed ticks (1-tick = 16.6ms visual delay).
+**Decision:** Render between two completed ticks rather than guessing ahead. The blue cube blends from `CurrentTick - 2` to `CurrentTick - 1`, so it trails the prediction by two ticks (33 ms).
 
 **Rationale:**
-- **Smooth visuals:** Interpolation eliminates jitter from rollback corrections.
-- **Trade-off:** 16.6ms visual lag is acceptable vs 0-tick extrapolation (visible snapping during corrections).
-- **Blue cube (interpolated) shows confirmed smooth path, not speculative leading edge.**
+- **Smooth motion:** Hides the mismatch between 60Hz ticks and the display's frame rate.
+- **Corrections still show:** Blue follows the client's prediction, not server-confirmed states, so a large correction is a visible jump.
+- **Could be tighter:** Blending up to `CurrentTick` would need only one tick of delay.
 
 **Alternative (0-tick extrapolation):**
 ```csharp
@@ -126,23 +132,23 @@ This eliminates lag but causes visible jitter when rollbacks occur.
 **Rationale:**
 - **Hides latency:** Player sees immediate response to input (0ms).
 - **Responsive feel:** Game feels "offline" despite network round-trip.
-- **Corrections preserve authority:** If server truly missed an input, the resulting state mismatch triggers a hard snap, maintaining server authority.
+- **Corrections preserve authority:** If server truly missed an input, the resulting mismatch triggers a rollback to the server's state.
 
 **confirmedInputTick Purpose:**
-1. **Diagnostics:** Monitor packet loss rates
-2. **Bandwidth optimization:** Client can stop sending redundancy for confirmed inputs
+1. **Staying in step:** After 30 states in a row without its input, the client rejoins the server ([ADR-016](Docs/adr/adr-016-join-and-rejoin.md))
+2. **Possible bandwidth saving (not implemented):** Stop repeating inputs that are already confirmed
 
 **Not used as a gate:** Client does NOT discard unconfirmed inputs during reconciliation. This would cause perceived input lag and defeat client-side prediction.
 
 **Desync Example:**
 ```
-Client sends Input100 → Packet lost
-Server predicts Input100 = Zero (stationary)
+Client sends Input100 → All three packets carrying it are lost
+Server repeats Input99 = Zero (stationary)
 Client predicts Input100 = Forward (movement)
 → Position mismatch
 → Server state arrives with correct position
-→ Client reconciles (rewinds to Tick100, uses Zero input, resimulates)
-→ Client snaps to server position (visible correction)
+→ Client reconciles (rewinds to the server's Tick100, replays its own inputs from Tick101)
+→ Client's current position is corrected (visible if the error was large)
 ```
 
 ---
@@ -153,7 +159,7 @@ Client predicts Input100 = Forward (movement)
 
 **Rationale:**
 - **Zero bandwidth overhead:** StatePayload already sent every tick. Adding a uint (4 bytes) costs nothing vs separate ACK packets.
-- **Slight staleness acceptable:** ACK arrives with next state packet (16.6ms delay) rather than immediately. This is fine for diagnostics.
+- **Slight staleness acceptable:** ACK arrives with next state packet (16.6ms delay) rather than immediately. That is soon enough for its use here.
 
 **Bandwidth comparison:**
 - Separate ACKs: 60 packets/sec × (4B payload + 28B overhead) = 1.92 KB/sec
@@ -195,10 +201,9 @@ private static float GetCurrentTime() =>
 **Rationale:**
 - **Focus on networking concepts:** This is a reference implementation for prediction/rollback, not dependency injection patterns.
 - **Fast EditMode tests:** `Time.unscaledTime` is frozen in EditMode. Using `Time.realtimeSinceStartup` enables 0.2s test execution vs 3-5s PlayMode tests.
-- **Zero production cost:** Branch is JIT-optimized to zero overhead in builds.
 - **Simplicity for learning:** Avoids DI framework complexity in educational context.
 
-**Production Alternative:** ITimeProvider abstraction (standard in Unity DOTS, Riot Games, Epic Games).
+**Production Alternative:** An `ITimeProvider` abstraction.
 
 ```csharp
 interface ITimeProvider { float CurrentTime { get; } }
@@ -214,7 +219,6 @@ class FakeNetworkPipe {
 - Pure C# tests (no Unity runtime required)
 - Deterministic time control (MockTimeProvider for precise timing tests)
 - Swappable implementations (production/test/replay)
-- Standard in professional Unity architecture
 
 **When to use DI pattern:**
 - Team projects with multiple network implementations
@@ -223,51 +227,42 @@ class FakeNetworkPipe {
 - Projects using VContainer, Zenject, or similar DI frameworks
 
 **Framework References:**
-- [VContainer](https://vcontainer.hadashikick.jp/) (Unity's recommended DI framework)
-- [Zenject](https://github.com/modesttree/Zenject) (community standard)
+- [VContainer](https://vcontainer.hadashikick.jp/)
+- [Zenject](https://github.com/modesttree/Zenject)
 
 ---
 
 ## 📊 Performance Profile
 
-### Zero-GC Verification
+### Allocations
 
-**Claim:** 0 bytes allocated per tick in hot paths.
-
-**Verification:** Unity Profiler API instrumentation (Editor-only, excluded from builds).
-
-```csharp
-#if UNITY_EDITOR
-Profiler.BeginSample("ClientEntity.Update");
-// ... simulation loop ...
-Profiler.EndSample();
-#endif
-```
-
-**Profiler window results:**
-- `ClientEntity.Update`: 0B GC.Alloc
-- `ServerEntity.Update`: 0B GC.Alloc
-- `SimulationMath.Integrate`: 0B GC.Alloc
-- `FakeNetworkPipe.ProcessPackets`: 0B GC.Alloc
-
-**Stress test:** 300 ticks @ 50% packet loss → 0 bytes allocated (verified via Profiler window).
+**Hot paths allocate 0 bytes.** `HeadlessTests` asserts this over 1,000 frames of a connected session at 50% packet loss, and separately for interpolation. That is measured on .NET 10. The matching test in Unity (`Phase10GCVerificationTests`) has not been run yet.
 
 ---
 
-### Resimulation Budget
+### Replay Cost
 
-**Resimulation:** When server state differs from client prediction, client rewinds and replays affected ticks.
+When a prediction was wrong, the client rolls back and replays every tick since. Time for one correction:
 
-**Measurements (Intel i7-9700K, Unity 6000.3.2f1):**
-- **Normal case (10-tick desync):** 0.3ms
-- **Worst case (300-tick desync):** 8.2ms
-- **Spiral threshold:** 16.6ms (1 frame budget at 60Hz)
+| Ticks replayed | P50 | P95 |
+|---|---|---|
+| 10 | 0.1 µs | 0.2 µs |
+| 60 (1 second) | 0.5 µs | 0.7 µs |
+| 300 (the limit) | 2.1 µs | 2.8 µs |
 
-**Spiral-of-Death guard:** If resimulation exceeds `FIXED_DELTA_TIME` (16.6ms), log warning. If desync exceeds `MAX_RESIM_STEPS` (300 ticks), abort and hard-snap to server state.
+Measured on an AMD Ryzen 7 7730U with .NET 10 in Release, 5,000 samples each. Unity's runtime will differ, and real game physics would cost far more than this point mass. To reproduce:
+
+```
+dotnet test HeadlessTests -c Release --filter "FullyQualifiedName~ReplayBenchmark" --logger "console;verbosity=detailed"
+```
+
+Two limits keep the client from falling into a spiral: it simulates at most 10 ticks per frame, and a correction older than `MAX_RESIM_STEPS` (300 ticks) snaps to the server's state instead of replaying.
 
 ---
 
 ### Bandwidth Calculation
+
+Calculated from the struct sizes, not measured: nothing is sent over a real network.
 
 **Payload sizes:**
 - `InputPayload`: 12 bytes (uint tick=4B, Vector2=8B)
@@ -290,8 +285,8 @@ Profiler.EndSample();
 
 **With 50% packet loss:**
 - 6.96 KB sent
-- Input redundancy recovers ~96% of lost inputs (only 4% truly lost)
-- State packets suffer 50% loss but tolerated (interpolation graceful degradation)
+- 87.5% of inputs still arrive (12.5% are lost, against 50% if sent once)
+- State packets suffer 50% loss but tolerated (each newer state replaces the ones before it)
 
 ---
 
@@ -299,10 +294,10 @@ Profiler.EndSample();
 
 | Decision | Benefit | Cost |
 |----------|---------|------|
-| Redundant Inputs (3x) | Survives 66% loss, low latency | 3x input bandwidth (2.16 KB/s) |
+| Redundant Inputs (3x) | Survives two lost packets in a row, low latency | 1.44 KB/s more input traffic |
 | Unreliable States | Low latency, no HOL blocking | Occasional stale corrections |
-| 1-tick Interpolation | Smooth visuals | 16.6ms display lag |
-| Independent Server | Graceful degradation, multi-client scaling | Client resim CPU cost |
+| Interpolation | Smooth visuals | 33ms display lag |
+| Independent Server | Never stalls waiting for a client | Client resim CPU cost |
 | Optimistic Prediction | Responsive input feel, hides latency | Visible corrections on packet loss |
 | Piggybacked Input ACK | Zero bandwidth overhead | Slight ACK staleness (16.6ms) |
 | Direct Time APIs | Simple, fast EditMode tests | Less flexible than DI |
@@ -343,9 +338,9 @@ Profiler.EndSample();
    - IEEE 754 float behavior guaranteed within platform (x64 Windows)
    - Cross-platform determinism requires fixed-point math
 
-2. **Buffer wrap-around after 4096 ticks (68 seconds)**
-   - Interpolation may hiccup if buffer wraps during extended sessions
-   - Production: Increase buffer size or implement ring buffer compaction
+2. **One client**
+   - The simulated network has no client IDs, so every state reaches every listener
+   - Production: Address packets and keep an input buffer per client
 
 3. **No jitter buffer**
    - Assumes stable frame timing
@@ -360,8 +355,11 @@ Profiler.EndSample();
    - Production: Use ITimeProvider abstraction for testability
 
 6. **No prediction smoothing**
-   - Hard snaps visible when corrections occur
+   - Large corrections and rejoins are visible jumps
    - Production: Add position/velocity smoothing over 2-3 frames
+
+7. **Not yet verified in Unity**
+   - The rollback fixes and the demo scene have been tested without Unity, but not run in the editor
 
 ---
 
@@ -394,9 +392,7 @@ const uint JITTER_BUFFER_SIZE = 3; // buffer 3 ticks (50ms)
 ```
 
 ### 4. Buffer Management
-- Increase `BUFFER_SIZE` to 8192+ ticks (2+ minutes)
-- Implement ring buffer compaction/sliding window
-- Add buffer overflow recovery (reconnect protocol)
+- `BUFFER_SIZE` (4096 ticks, 68 seconds) is far more than the 5 seconds that can be replayed; size it to what you need
 
 ### 5. Cross-Platform Determinism
 ```csharp
@@ -435,7 +431,7 @@ struct FixedPoint { int value; } // 16.16 fixed-point
 │   ├── /Entities
 │   │   ├── ClientEntity.cs            # Client prediction + reconciliation
 │   │   ├── ServerEntity.cs            # Authoritative simulation
-│   │   └── InterpolatedEntity.cs      # Smooth render (1-tick delayed)
+│   │   └── InterpolatedEntity.cs      # Smooth render (2 ticks behind)
 │   └── /DebugTools
 │       ├── DebugCubes.cs              # Gizmo visualization
 │       ├── RollbackDemo.cs            # Builds the demo scene: cubes, camera, UI
@@ -448,37 +444,31 @@ struct FixedPoint { int value; } // 16.16 fixed-point
 │   └── /PlayMode                      # 19 PlayMode tests
 └── /Scenes
     └── MainScene.unity                # Demo scene
+/HeadlessTests                         # Runs the simulation without Unity
+/Docs/adr                              # Decision records
 ```
 
 ---
 
 ## 🧪 Testing
 
-**Test Coverage:** 83/83 tests passing (100%)
+| Suite | Tests | Where it runs | Status |
+|---|---|---|---|
+| `HeadlessTests` | 91 | GitHub Actions, or any machine with .NET | See the badge at the top |
+| EditMode and PlayMode | 84 | Unity 6000.3.2f1 | Not run since the rollback fixes |
 
-**Categories:**
-- **Phase 1:** Core data structures (11 tests: 9 positive + 2 negative)
-- **Phase 2:** Network simulation (11 tests: 5 EditMode + 6 PlayMode)
-- **Phase 3:** Client core (6 tests: 4 positive + 2 negative)
-- **Phase 4:** Server logic (9 tests: 5 positive + 4 negative)
-- **Phase 5:** Handshake protocol (9 tests: 7 positive + 2 negative)
-- **Phase 6:** Reconciliation (5 tests: 3 positive + 2 negative)
-- **Phase 7:** Interpolation (9 tests: 3 EditMode + 5 negative EditMode + 1 PlayMode)
-- **Phase 8:** Visual debugging (8 tests: 3 positive + 5 negative)
-- **Phase 9:** UI controls (6 tests: 2 positive + 4 negative PlayMode)
-- **Phase 10:** GC verification (5 tests: 2 positive + 3 negative PlayMode)
+`HeadlessTests` includes 61 of the 84 Unity tests, plus regression and end-to-end tests of its own.
 
 **Run without Unity** (needs the .NET 10 SDK):
 ```
 dotnet test HeadlessTests
 ```
-Compiles the real simulation source against a small `UnityEngine` stand-in, then runs most EditMode tests plus
+Compiles the real simulation source against a small `UnityEngine` stand-in, then runs most of the Unity tests plus
 end-to-end client/server tests with seeded packet loss. CI runs this on every push.
 
 **Run in Unity:**
 ```
-Unity Test Runner → PlayMode + EditMode
-All 83 tests should pass in < 5 seconds
+Window → General → Test Runner → EditMode and PlayMode → Run All
 ```
 
 ---
@@ -491,15 +481,15 @@ All 83 tests should pass in < 5 seconds
 - [Glenn Fiedler: Networked Physics](https://gafferongames.com/post/introduction_to_networked_physics/)
 
 **Professional References:**
-- Overwatch: [GDC 2017 - Networking Scripted Weapons](https://www.youtube.com/watch?v=W3aieHjyNvw)
-- Rocket League: [GDC 2018 - Networking](https://www.youtube.com/watch?v=ueEmiOEc_zY)
+- Overwatch: [GDC 2017 - Gameplay Architecture and Netcode](https://www.youtube.com/watch?v=W3aieHjyNvw)
+- Rocket League: [GDC 2018 - It IS Rocket Science!](https://www.youtube.com/watch?v=ueEmiDM94IE)
 - VALORANT: [Riot Games - Netcode Analysis](https://technology.riotgames.com/news/valorants-128-tick-servers)
 
 ---
 
 ## 📝 License
 
-MIT License - See LICENSE file for details.
+MIT License. See [LICENSE](LICENSE).
 
 ---
 
