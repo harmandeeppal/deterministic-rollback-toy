@@ -7,7 +7,7 @@ namespace DeterministicRollback.Entities
 {
     /// <summary>
     /// Client-side prediction and reconciliation, as a plain class so it can be tested without a scene.
-    /// Runs a fixed 60Hz simulation from an accumulator.
+    /// Runs a fixed 60Hz simulation from an accumulator. Joining and rejoining live in <see cref="ClientSession"/>.
     ///
     /// Invariant: <see cref="CurrentTick"/> is the last simulated tick, and StateBuffer always holds its state.
     /// </summary>
@@ -15,11 +15,6 @@ namespace DeterministicRollback.Entities
     {
         public const int MAX_TICKS_PER_FRAME = 10;
         public const float FIXED_DELTA_TIME = 1f / 60f;
-
-        // Handshake
-        public const uint INPUT_BUFFER_HEADROOM = 2;
-        /// <summary>Consecutive server states simulated without our input before the client rejoins (0.5s).</summary>
-        public const int STARVED_STATES_BEFORE_REJOIN = 30;
 
         // Reconciliation
         public const uint BUFFER_SIZE = 4096u;
@@ -43,7 +38,7 @@ namespace DeterministicRollback.Entities
         public uint lastServerConfirmedInputTick { get; private set; } = 0;
 
         /// <summary>True once a welcome packet has placed this client on the server's timeline.</summary>
-        public bool HasJoined { get; private set; }
+        public bool HasJoined => _session.HasJoined;
 
         /// <summary>Times a wrong prediction was rewound and replayed since Initialize. Excludes hard snaps.</summary>
         public int RollbackCount { get; private set; }
@@ -58,10 +53,7 @@ namespace DeterministicRollback.Entities
         // Newest server state not yet reconciled; older ones are superseded.
         private StatePayload? _latestServerState = null;
 
-        private bool _managesSession; // set by Connect(): join before simulating, rejoin when out of step
-        private bool _awaitingWelcome;
-        private uint _sessionStartTick;
-        private int _starvedStates;
+        private ClientSession _session;
 
         public ClientEntity()
         {
@@ -85,11 +77,7 @@ namespace DeterministicRollback.Entities
             RollbackCount = 0;
             LastRollbackTicks = 0;
 
-            HasJoined = false;
-            _managesSession = false;
-            _awaitingWelcome = false;
-            _sessionStartTick = 0;
-            _starvedStates = 0;
+            _session = new ClientSession();
 
             // Subscribing allocates, so it happens here and never in the per-frame path.
             Unsubscribe();
@@ -103,8 +91,7 @@ namespace DeterministicRollback.Entities
         /// </summary>
         public void Connect()
         {
-            _managesSession = true;
-            RequestWelcome();
+            _session.Connect();
         }
 
         /// <summary>
@@ -113,8 +100,7 @@ namespace DeterministicRollback.Entities
         public void Disconnect()
         {
             Unsubscribe();
-            _managesSession = false;
-            _awaitingWelcome = false;
+            _session.Disconnect();
         }
 
         /// <summary>
@@ -132,7 +118,7 @@ namespace DeterministicRollback.Entities
         public void UpdateWithDelta(float deltaTime)
         {
             ticksProcessed = 0;
-            if (_managesSession && !HasJoined) return;
+            if (_session.IsWaitingToJoin) return;
 
             _timer += deltaTime;
 
@@ -267,16 +253,7 @@ namespace DeterministicRollback.Entities
 
         private void OnWelcomeReceived(WelcomePacket welcome)
         {
-            if (!_awaitingWelcome) return;
-            _awaitingWelcome = false;
-            HandleWelcomePacket(welcome, FakeNetworkPipe.ConfiguredLatencyMs);
-        }
-
-        private void RequestWelcome()
-        {
-            if (!_managesSession || _awaitingWelcome) return;
-            _awaitingWelcome = true;
-            FakeNetworkPipe.SendJoinRequest();
+            if (_session.TakeWelcome()) HandleWelcomePacket(welcome, FakeNetworkPipe.ConfiguredLatencyMs);
         }
 
         /// <summary>
@@ -286,15 +263,7 @@ namespace DeterministicRollback.Entities
         /// <param name="oneWayMs">One-way latency in milliseconds.</param>
         public void HandleWelcomePacket(WelcomePacket welcome, float oneWayMs)
         {
-            // ceil(RTT / tick length), at least 3. The epsilon stops exact multiples rounding up.
-            const double TickMs = 1000.0 / 60.0;
-            uint rttTicks = Math.Max(3u, (uint)Math.Ceiling(oneWayMs * 2.0 / TickMs - 1e-9));
-            uint clientStartTick = welcome.startTick + rttTicks + INPUT_BUFFER_HEADROOM;
-
-            _starvedStates = 0;
-
-            // When rejoining, never move backwards: the client is already far enough ahead.
-            if (HasJoined && clientStartTick <= CurrentTick) return;
+            if (!_session.TryStart(welcome.startTick, oneWayMs, CurrentTick, out uint clientStartTick)) return;
 
             // Start from the server's state as the best guess; reconciliation corrects it once the server
             // reaches these ticks. Two entries, because rendering interpolates between two states.
@@ -306,9 +275,7 @@ namespace DeterministicRollback.Entities
 
             lastServerConfirmedInputTick = welcome.startState.confirmedInputTick;
             CurrentTick = clientStartTick;
-            _sessionStartTick = clientStartTick;
             _timer = 0f;
-            HasJoined = true;
         }
 
         /// <summary>
@@ -321,8 +288,7 @@ namespace DeterministicRollback.Entities
             StatePayload serverState = _latestServerState.Value;
             _latestServerState = null;
 
-            // States from before this session started have no counterpart in our history.
-            if (HasJoined && serverState.tick < _sessionStartTick) return;
+            if (_session.Predates(serverState.tick)) return;
 
             Reconcile(serverState);
             OnReconciliationPerformed?.Invoke();
@@ -344,11 +310,11 @@ namespace DeterministicRollback.Entities
             if (serverState.tick > CurrentTick)
             {
                 // The server has overtaken us, so our inputs can only arrive late.
-                RequestWelcome();
+                _session.RequestWelcome();
                 return;
             }
 
-            RejoinIfInputsArriveLate(serverState);
+            _session.CheckInputsArriveInTime(serverState);
 
             bool hasHistory = StateBuffer.Contains(serverState.tick);
             if (hasHistory)
@@ -383,18 +349,7 @@ namespace DeterministicRollback.Entities
             CurrentTick = serverState.tick + 1;
             SimulateTick(CurrentTick);
             _timer = 0f;
-            RequestWelcome();
-        }
-
-        /// <summary>
-        /// A run of states simulated without our input means we are no longer far enough ahead.
-        /// </summary>
-        private void RejoinIfInputsArriveLate(StatePayload serverState)
-        {
-            if (serverState.tick <= _sessionStartTick) return; // we sent no input for these
-
-            _starvedStates = serverState.confirmedInputTick < serverState.tick ? _starvedStates + 1 : 0;
-            if (_starvedStates >= STARVED_STATES_BEFORE_REJOIN) RequestWelcome();
+            _session.RequestWelcome();
         }
 
         /// <summary>Test helper: deliver a server state and reconcile immediately.</summary>
