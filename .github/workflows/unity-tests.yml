@@ -30,7 +30,7 @@ jobs:
       github.event.pull_request.user.login != 'dependabot[bot]' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 15 # usually takes 4; Unity has frozen while importing before
+    timeout-minutes: 15 # usually takes 4
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,6 +42,11 @@ jobs:
           path: Library
           key: Library-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-
+
+      # Unity indexes the project for its editor search when it starts. That raced with the tests, and Unity sometimes
+      # froze: the log stopped after "[Indexing] Starting Initial Indexing" and a round of "[Worker0]" imports.
+      - name: Turn off Unity's search indexing
+        run: mkdir -p UserSettings && echo 'indexOnEditorStartup = false' > UserSettings/Search.settings
 
       - name: Run EditMode and PlayMode tests
         id: tests
