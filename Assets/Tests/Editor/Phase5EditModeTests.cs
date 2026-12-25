@@ -64,7 +64,7 @@ namespace DeterministicRollback.Tests.Editor
 
             // Compute expected
             var rttTicks = ComputeRttTicks(50f);
-            uint expectedStart = welcome.startTick + rttTicks + ClientEntity.INPUT_BUFFER_HEADROOM;
+            uint expectedStart = welcome.startTick + rttTicks + ClientSession.INPUT_BUFFER_HEADROOM;
 
             Assert.AreEqual(expectedStart, client.CurrentTick);
             var stored = client.GetState(expectedStart - 1);
