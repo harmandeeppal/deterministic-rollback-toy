@@ -6,7 +6,7 @@ name: Unity Tests
 
 on:
   push:
-    branches: [ main, dev ]
+    branches: [ main ] # not dev: its pull requests are already tested, and main builds the demo
   pull_request:
     branches: [ main, dev ]
   workflow_dispatch:
@@ -23,11 +23,11 @@ concurrency:
 jobs:
   test:
     name: Run Unity Tests
-    # A push to dev is a merged pull request, already tested. It only needs the browser build below.
-    # Pull requests from forks never receive secrets, so Unity could not start for them.
+    # Pull requests from forks and Dependabot never receive secrets, so Unity could not start for them.
+    # Their changes are tested in Unity by the pull request from dev into main.
     if: >-
       vars.UNITY_CI == 'true' &&
-      !(github.event_name == 'push' && github.ref == 'refs/heads/dev') &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -67,8 +67,7 @@ jobs:
   web-build:
     name: Build browser demo
     needs: test # also keeps the two jobs from using the licence at once
-    # Runs when the tests passed, or were skipped because this is a push to dev.
-    if: ${{ !failure() && !cancelled() && vars.UNITY_CI == 'true' && github.event_name != 'pull_request' }}
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 90
 

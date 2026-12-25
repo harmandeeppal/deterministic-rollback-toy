@@ -21,8 +21,8 @@ Until step 2 the workflow is skipped. A skipped run means the Unity tests were *
 
 ## Browser demo
 
-After a merge into `dev` or `main`, the workflow builds the demo for the browser and attaches it to the run as
-`browser-demo`. On `main` it is also published to [GitHub Pages](https://harmandeeppal.github.io/deterministic-rollback-toy/).
+After a merge into `main`, the workflow builds the demo for the browser and attaches it to the run as
+`browser-demo`. It is then published to [GitHub Pages](https://harmandeeppal.github.io/deterministic-rollback-toy/).
 
 Publishing needs **Settings → Pages → Source** set to **GitHub Actions**.
 
