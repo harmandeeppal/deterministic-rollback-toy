@@ -14,6 +14,7 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.
 
 ### Changed
+- Pull requests need the Unity suites to pass, as well as the simulation tests. The browser demo is built only on `main`.
 - Latency and packet loss are set only on `FakeNetworkPipe`. The `latencyMs` and `lossChance` fields on
   `ClientEntity`, `ClientEntityBehaviour` and `ServerEntity` are gone.
 - The 300-tick stress test asserts zero allocations. It used to pass whatever happened.

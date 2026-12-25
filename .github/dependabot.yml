@@ -1,0 +1,13 @@
+# The workflows pin actions to exact commits, so they never update by themselves. This proposes updates once a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: [ '*' ] # one pull request for all of them
+    commit-message:
+      prefix: ci
