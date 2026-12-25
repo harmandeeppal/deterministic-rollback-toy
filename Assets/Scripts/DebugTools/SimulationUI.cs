@@ -23,6 +23,13 @@ namespace DeterministicRollback.DebugTools
         private GUIStyle _buttonStyle;
         private bool _stylesInitialized = false;
 
+        /// <summary>Set the references from code, for scenes built at runtime.</summary>
+        public void Configure(ClientEntityBehaviour client, ServerEntity server)
+        {
+            _client = client;
+            _serverEntity = server;
+        }
+
         // Runs before any Start, so the client joins with the latency shown on the slider.
         void Awake()
         {
@@ -39,7 +46,7 @@ namespace DeterministicRollback.DebugTools
         {
             InitializeStyles();
 
-            GUILayout.BeginArea(new Rect(10, 10, 300, 400));
+            GUILayout.BeginArea(new Rect(10, 10, 360, 440));
             GUILayout.Label("=== SIMULATION CONTROLS ===", _labelStyle);
 
             // One-Way Latency Slider
@@ -73,7 +80,7 @@ namespace DeterministicRollback.DebugTools
             GUILayout.Space(10);
             if (_client != null)
             {
-                _client.autoMove = GUILayout.Toggle(_client.autoMove, " Auto-Move (Deterministic Circle)", _labelStyle);
+                _client.autoMove = GUILayout.Toggle(_client.autoMove, " Auto-Move (off: use WASD)", _labelStyle);
             }
             else
             {
@@ -92,7 +99,11 @@ namespace DeterministicRollback.DebugTools
             if (_client != null && _client.Client != null)
             {
                 GUILayout.Label($"Client Tick: {_client.Client.CurrentTick}", _labelStyle);
+                GUILayout.Label($"Rollbacks: {_client.Client.RollbackCount} (last replayed {_client.Client.LastRollbackTicks} ticks)", _labelStyle);
             }
+
+            GUILayout.Space(10);
+            GUILayout.Label("Red: server   Green: predicted   Blue: rendered", _labelStyle);
 
             GUILayout.EndArea();
         }

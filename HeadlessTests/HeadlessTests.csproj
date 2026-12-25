@@ -25,6 +25,7 @@
     <Compile Include="../Assets/Scripts/Core/*.cs" LinkBase="Core" />
     <Compile Include="../Assets/Scripts/Networking/*.cs" LinkBase="Networking" />
     <Compile Include="../Assets/Scripts/Entities/*.cs" LinkBase="Entities" />
+    <Compile Include="../Assets/Scripts/DebugTools/PredictionErrorHistory.cs" LinkBase="DebugTools" />
     <!-- The EditMode tests that need no editor-only API also run here. -->
     <Compile Include="../Assets/Tests/Editor/Phase1*.cs" LinkBase="EditMode" />
     <Compile Include="../Assets/Tests/Editor/Phase2*.cs" LinkBase="EditMode" />

@@ -56,6 +56,17 @@ This project implements the **Gold Standard** networking architecture used in co
 
 ---
 
+## ▶️ Run the Demo
+
+Open the project in Unity 6000.3.2f1, open `Assets/Scenes/MainScene.unity` and press Play.
+
+- **Red** is the server's truth, **green** is the client's prediction, **blue** is what the player would see.
+- Drag the latency and packet loss sliders, or turn off Auto-Move and steer with WASD.
+- **Force Desync** teleports the server by 1 unit. The graph along the bottom shows the prediction error jump,
+  then return to zero once the correction has crossed the network.
+
+---
+
 ## 🏗️ Architecture Decision Records
 
 ### Why Redundant Unreliable Inputs?
@@ -427,11 +438,14 @@ struct FixedPoint { int value; } // 16.16 fixed-point
 │   │   └── InterpolatedEntity.cs      # Smooth render (1-tick delayed)
 │   └── /DebugTools
 │       ├── DebugCubes.cs              # Gizmo visualization
+│       ├── RollbackDemo.cs            # Builds the demo scene: cubes, camera, UI
+│       ├── PredictionErrorHistory.cs  # Measures how wrong each prediction was
+│       ├── PredictionErrorGraph.cs    # Live graph of that error
 │       ├── SimulationUI.cs            # Runtime controls (latency/loss/auto-move)
 │       └── GCVerificationUI.cs        # Real-time GC status display
 ├── /Tests
 │   ├── /Editor                        # 65 EditMode tests
-│   └── /PlayMode                      # 18 PlayMode tests
+│   └── /PlayMode                      # 19 PlayMode tests
 └── /Scenes
     └── MainScene.unity                # Demo scene
 ```

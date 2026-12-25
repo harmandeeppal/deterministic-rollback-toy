@@ -45,6 +45,12 @@ namespace DeterministicRollback.Entities
         /// <summary>True once a welcome packet has placed this client on the server's timeline.</summary>
         public bool HasJoined { get; private set; }
 
+        /// <summary>Times a wrong prediction was rewound and replayed since Initialize. Excludes hard snaps.</summary>
+        public int RollbackCount { get; private set; }
+
+        /// <summary>Ticks replayed by the most recent rollback.</summary>
+        public int LastRollbackTicks { get; private set; }
+
         public event Action OnReconciliationPerformed;
 
         private float _timer = 0f;
@@ -76,6 +82,8 @@ namespace DeterministicRollback.Entities
             ticksProcessed = 0;
             lastServerConfirmedInputTick = 0;
             _latestServerState = null;
+            RollbackCount = 0;
+            LastRollbackTicks = 0;
 
             HasJoined = false;
             _managesSession = false;
@@ -361,6 +369,9 @@ namespace DeterministicRollback.Entities
             {
                 SimulateTick(tick);
             }
+
+            RollbackCount++;
+            LastRollbackTicks = (int)(CurrentTick - serverState.tick);
         }
 
         /// <summary>
