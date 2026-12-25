@@ -3,6 +3,7 @@
 **A reference implementation of Client-Side Prediction and Server Reconciliation for low-latency multiplayer games.**
 
 [![Headless tests](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml/badge.svg?branch=main)](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml)
+[![Unity tests](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/unity-tests.yml/badge.svg?branch=main)](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/unity-tests.yml)
 [![Unity](https://img.shields.io/badge/Unity-6000.3.2f1-blue)](https://unity.com/)
 
 ![The demo: forced desyncs and 30% packet loss, each corrected by a rollback](Docs/images/rollback-demo.gif)
@@ -80,7 +81,7 @@ Two limits keep the client from falling into a spiral: it simulates at most 10 t
 | Suite | Tests | Where it runs | Status |
 |---|---|---|---|
 | `HeadlessTests` | 91 | GitHub Actions, or any machine with .NET | See the badge at the top |
-| EditMode and PlayMode | 84 | Unity 6000.3.2f1, by hand for now | All passed on 25 December 2026 |
+| EditMode and PlayMode | 84 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
 
 `HeadlessTests` includes 61 of the 84 Unity tests, plus regression and end-to-end tests of its own.
 

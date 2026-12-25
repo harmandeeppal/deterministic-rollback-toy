@@ -4,7 +4,6 @@ Known shortcuts, most important first. Remove an entry when it is fixed.
 
 | Debt | Effect | Fix |
 |---|---|---|
-| Unity suites are run by hand, not in CI | Unity-only faults can slip in | Set up the Unity licence for CI |
 | Join and welcome packets are never dropped by the simulated network | Joining is untested under packet loss | Drop them too, and retry the request |
 | RTT is read from the configured latency | A real client could not do this | Measure it from input confirmations |
 | Rendering trails the prediction by two ticks | 17 ms more delay than needed | Interpolate up to `CurrentTick` |

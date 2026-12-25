@@ -6,6 +6,7 @@ Notable changes, newest first. The project has no numbered releases yet.
 
 ### Added
 - Playable demo scene with controls and a live prediction-error graph.
+- Unity's EditMode and PlayMode suites run on GitHub Actions for every pull request into `dev` or `main`.
 - `HeadlessTests`: runs the simulation without Unity, on GitHub Actions for every pull request.
 - Joining the server through a request and welcome packet, and rejoining when the client falls out of step
   ([ADR-016](Docs/adr/adr-016-join-and-rejoin.md)).
