@@ -28,7 +28,7 @@ namespace DeterministicRollback.Tests.Editor
             buffer[100] = 99; // Overwrites index 0 (100 % 100 = 0)
             Assert.IsFalse(buffer.Contains(0)); // Slot.tick != 0
 
-            Assert.Throws<System.Exception>(() => { var _ = buffer[0]; });
+            Assert.Throws<System.InvalidOperationException>(() => { var _ = buffer[0]; });
         }
 
         [Test]
@@ -120,7 +120,7 @@ namespace DeterministicRollback.Tests.Editor
             Assert.IsFalse(buffer.Contains(0));
 
             // Accessing old tick 0 should throw ghost-data exception
-            Assert.Throws<System.Exception>(() => { var v = buffer[0]; });
+            Assert.Throws<System.InvalidOperationException>(() => { var v = buffer[0]; });
         }
 
         [Test]
@@ -148,7 +148,7 @@ namespace DeterministicRollback.Tests.Editor
             buffer[4] = 4;
 
             // Accessing old tick 0 should throw ghost-data exception
-            Assert.Throws<Exception>(() => { var v = buffer[0]; });
+            Assert.Throws<InvalidOperationException>(() => { var v = buffer[0]; });
         }
     }
 }

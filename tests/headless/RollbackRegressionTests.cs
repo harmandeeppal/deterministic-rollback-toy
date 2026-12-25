@@ -9,7 +9,7 @@ namespace DeterministicRollback.HeadlessTests
     /// <summary>Single-component regressions. Uses only API that existed before the fixes.</summary>
     public class RollbackRegressionTests
     {
-        private const float Dt = ClientEntity.FIXED_DELTA_TIME;
+        private const float Dt = SimulationMath.FixedDeltaTime;
 
         [SetUp]
         public void SetUp()

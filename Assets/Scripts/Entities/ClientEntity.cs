@@ -13,13 +13,9 @@ namespace DeterministicRollback.Entities
     /// </summary>
     public class ClientEntity
     {
-        public const int MAX_TICKS_PER_FRAME = 10;
-        public const float FIXED_DELTA_TIME = 1f / 60f;
-
-        // Reconciliation
-        public const uint BUFFER_SIZE = 4096u;
-        public const uint MAX_RESIM_STEPS = 300u;
-        public const float RECONCILIATION_TOLERANCE = 0.01f;
+        public const uint BufferSize = 4096u;
+        public const uint MaxResimulationTicks = 300u;
+        public const float ReconciliationTolerance = 0.01f;
 
         /// <summary>Last simulated tick. Starts at 0, the spawn state.</summary>
         public uint CurrentTick { get; private set; }
@@ -27,15 +23,17 @@ namespace DeterministicRollback.Entities
         public RingBuffer<InputPayload> InputBuffer { get; private set; }
         public RingBuffer<StatePayload> StateBuffer { get; private set; }
 
-        public int ticksProcessed = 0;
+        /// <summary>Ticks simulated by the most recent update.</summary>
+        public int TicksProcessed { get; private set; }
 
         /// <summary>Supplies the input vector for each simulated tick.</summary>
-        public Func<Vector2> InputProvider = () => Vector2.zero;
+        public Func<Vector2> InputProvider { get; set; } = () => Vector2.zero;
 
         /// <summary>When true, input is a deterministic circle derived from the tick instead of InputProvider.</summary>
-        public bool UseAutoMove { get; set; } = false;
+        public bool UseAutoMove { get; set; }
 
-        public uint lastServerConfirmedInputTick { get; private set; } = 0;
+        /// <summary>Newest input tick the server has said it received.</summary>
+        public uint LastServerConfirmedInputTick { get; private set; }
 
         /// <summary>True once a welcome packet has placed this client on the server's timeline.</summary>
         public bool HasJoined => _session.HasJoined;
@@ -48,10 +46,10 @@ namespace DeterministicRollback.Entities
 
         public event Action OnReconciliationPerformed;
 
-        private float _timer = 0f;
+        private readonly FixedStepClock _clock = new FixedStepClock();
 
         // Newest server state not yet reconciled; older ones are superseded.
-        private StatePayload? _latestServerState = null;
+        private StatePayload? _latestServerState;
 
         private ClientSession _session;
 
@@ -65,14 +63,14 @@ namespace DeterministicRollback.Entities
         /// </summary>
         public void Initialize()
         {
-            InputBuffer = new RingBuffer<InputPayload>(BUFFER_SIZE);
-            StateBuffer = new RingBuffer<StatePayload>(BUFFER_SIZE);
+            InputBuffer = new RingBuffer<InputPayload>(BufferSize);
+            StateBuffer = new RingBuffer<StatePayload>(BufferSize);
             StateBuffer[0] = new StatePayload();
 
             CurrentTick = 0;
-            _timer = 0f;
-            ticksProcessed = 0;
-            lastServerConfirmedInputTick = 0;
+            _clock.Reset();
+            TicksProcessed = 0;
+            LastServerConfirmedInputTick = 0;
             _latestServerState = null;
             RollbackCount = 0;
             LastRollbackTicks = 0;
@@ -112,22 +110,19 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
-        /// Advance simulation by an explicit delta, up to <see cref="MAX_TICKS_PER_FRAME"/> ticks.
+        /// Advance simulation by an explicit delta, up to <see cref="FixedStepClock.MaxTicksPerFrame"/> ticks.
         /// Hot path: must not allocate.
         /// </summary>
         public void UpdateWithDelta(float deltaTime)
         {
-            ticksProcessed = 0;
+            TicksProcessed = 0;
             if (_session.IsWaitingToJoin) return;
 
-            _timer += deltaTime;
+            _clock.Add(deltaTime);
 
             PerformReconciliationIfNeeded();
 
-            // Floor in double with a small epsilon, so float rounding cannot drop a tick.
-            const double EPS = 1e-6;
-            int availableTicks = (int)Math.Floor(((double)_timer + EPS) / FIXED_DELTA_TIME);
-            int toProcess = Math.Min(availableTicks, MAX_TICKS_PER_FRAME);
+            int toProcess = _clock.TakeTicks();
 
 #if UNITY_EDITOR
             UnityEngine.Profiling.Profiler.BeginSample("ClientEntity.SimulationLoop");
@@ -140,20 +135,16 @@ namespace DeterministicRollback.Entities
                 SendRecentInputs(tick);
                 SimulateTick(tick);
                 CurrentTick = tick;
-                ticksProcessed++;
+                TicksProcessed++;
             }
 
 #if UNITY_EDITOR
             UnityEngine.Profiling.Profiler.EndSample();
 #endif
 
-            // Subtract once to avoid accumulating rounding error, and snap tiny residuals to zero.
-            _timer -= toProcess * FIXED_DELTA_TIME;
-            if (_timer < (float)EPS) _timer = 0f;
-
-            if (availableTicks > MAX_TICKS_PER_FRAME)
+            if (_clock.IsBehind)
             {
-                Debug.LogWarning($"Client simulation spiral: clamped to {MAX_TICKS_PER_FRAME} ticks. Backlog remaining: {_timer:F3}s");
+                Debug.LogWarning($"Client simulation spiral: clamped to {FixedStepClock.MaxTicksPerFrame} ticks. Backlog remaining: {_clock.Accumulated:F3}s");
             }
         }
 
@@ -162,7 +153,7 @@ namespace DeterministicRollback.Entities
             if (!UseAutoMove) return InputProvider();
 
             // 36 degrees per second: one full turn every 10 seconds.
-            float angle = 36f * tick * FIXED_DELTA_TIME * Mathf.Deg2Rad;
+            float angle = 36f * tick * SimulationMath.FixedDeltaTime * Mathf.Deg2Rad;
             return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
         }
 
@@ -205,9 +196,9 @@ namespace DeterministicRollback.Entities
 
             // No local record: repeat the last input the server confirmed, or none.
             var input = new InputPayload { tick = tick, inputVector = Vector2.zero };
-            if (lastServerConfirmedInputTick != 0 && InputBuffer.Contains(lastServerConfirmedInputTick))
+            if (LastServerConfirmedInputTick != 0 && InputBuffer.Contains(LastServerConfirmedInputTick))
             {
-                input.inputVector = InputBuffer[lastServerConfirmedInputTick].inputVector;
+                input.inputVector = InputBuffer[LastServerConfirmedInputTick].inputVector;
             }
             return input;
         }
@@ -223,12 +214,12 @@ namespace DeterministicRollback.Entities
         /// <summary>
         /// Time accumulated towards the next tick, used for render interpolation.
         /// </summary>
-        public float Timer => _timer;
+        public float Timer => _clock.Accumulated;
 
         /// <summary>Test helper: set the accumulator directly.</summary>
         public void DebugSetTimer(float t)
         {
-            _timer = t;
+            _clock.Reset(t);
         }
 
         /// <summary>Test helper: set the current tick directly.</summary>
@@ -273,9 +264,9 @@ namespace DeterministicRollback.Entities
             state.tick = clientStartTick;
             StateBuffer[clientStartTick] = state;
 
-            lastServerConfirmedInputTick = welcome.startState.confirmedInputTick;
+            LastServerConfirmedInputTick = welcome.startState.confirmedInputTick;
             CurrentTick = clientStartTick;
-            _timer = 0f;
+            _clock.Reset();
         }
 
         /// <summary>
@@ -296,14 +287,14 @@ namespace DeterministicRollback.Entities
 
         private void Reconcile(StatePayload serverState)
         {
-            lastServerConfirmedInputTick = Math.Max(lastServerConfirmedInputTick, serverState.confirmedInputTick);
+            LastServerConfirmedInputTick = Math.Max(LastServerConfirmedInputTick, serverState.confirmedInputTick);
 
             if (CurrentTick == 0)
             {
                 // Nothing predicted yet: adopt the server's state as the starting point.
                 StateBuffer[serverState.tick] = serverState;
                 CurrentTick = serverState.tick;
-                _timer = 0f;
+                _clock.Reset();
                 return;
             }
 
@@ -320,10 +311,10 @@ namespace DeterministicRollback.Entities
             if (hasHistory)
             {
                 float error = Vector2.Distance(StateBuffer[serverState.tick].position, serverState.position);
-                if (error <= RECONCILIATION_TOLERANCE) return;
+                if (error <= ReconciliationTolerance) return;
             }
 
-            if (!hasHistory || CurrentTick - serverState.tick > MAX_RESIM_STEPS)
+            if (!hasHistory || CurrentTick - serverState.tick > MaxResimulationTicks)
             {
                 HardSnap(serverState);
                 return;
@@ -348,7 +339,7 @@ namespace DeterministicRollback.Entities
             StateBuffer[serverState.tick] = serverState;
             CurrentTick = serverState.tick + 1;
             SimulateTick(CurrentTick);
-            _timer = 0f;
+            _clock.Reset();
             _session.RequestWelcome();
         }
 

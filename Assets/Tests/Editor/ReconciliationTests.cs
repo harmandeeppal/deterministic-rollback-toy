@@ -19,7 +19,7 @@ namespace DeterministicRollback.Tests.Editor
             // Simulate client 60 ticks ahead
             for (int i = 0; i < 60; i++)
             {
-                client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
 
             // Sanity: client has state for tick 30
@@ -34,7 +34,7 @@ namespace DeterministicRollback.Tests.Editor
             // Inject authoritative state directly into client (test helper) to avoid timing issues
             client.DebugInjectServerState(correction);
             // Allow one simulation tick to finalize resimulation and state writes
-            client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+            client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             Assert.IsTrue(reconciled, "Reconciliation should have been performed");
             var corrected = client.GetState(30u);
@@ -48,10 +48,10 @@ namespace DeterministicRollback.Tests.Editor
             client.Initialize();
             client.InputProvider = () => Vector2.right;
 
-            // Simulate client well beyond MAX_RESIM_STEPS to force hard snap
+            // Simulate client well beyond MaxResimulationTicks to force hard snap
             for (int i = 0; i < 400; i++)
             {
-                client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
 
             uint oldTick = client.CurrentTick;
@@ -84,8 +84,8 @@ namespace DeterministicRollback.Tests.Editor
             server.Initialize();
 
             // Simulate server enough ticks so its current state tick is > 30
-            for (int i = 0; i < 40; i++) server.UpdateWithDelta(ServerEntity.FIXED_DELTA_TIME);
-            for (int i = 0; i < 60; i++) client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+            for (int i = 0; i < 40; i++) server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
+            for (int i = 0; i < 60; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             // Create a correction at tick 30
             var correction = new StatePayload { tick = 30u, position = new Vector2(7f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
@@ -94,12 +94,12 @@ namespace DeterministicRollback.Tests.Editor
             client.OnReconciliationPerformed += () => reconciled = true;
 
             // Ensure client is subscribed to network events
-            client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+            client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             // Inject authoritative state directly into client (test helper) to avoid timing issues
             client.DebugInjectServerState(correction);
             // Allow one simulation tick to finalize resimulation and state writes
-            client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+            client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             Assert.IsTrue(reconciled);
             var corrected = client.GetState(30u);
@@ -132,7 +132,7 @@ namespace DeterministicRollback.Tests.Editor
             client.Initialize();
 
             // Simulate small number of ticks
-            for (int i = 0; i < 10; i++) client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+            for (int i = 0; i < 10; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             // Correction for a tick far in the past (outside buffer range)
             var ancient = new StatePayload { tick = 1u, position = Vector2.zero, velocity = Vector2.zero, confirmedInputTick = 0 };

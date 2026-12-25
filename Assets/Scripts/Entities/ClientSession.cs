@@ -11,9 +11,9 @@ namespace DeterministicRollback.Entities
     public class ClientSession
     {
         /// <summary>Spare ticks of lead, so a repeated input still arrives in time after a lost packet.</summary>
-        public const uint INPUT_BUFFER_HEADROOM = 2;
+        public const uint InputBufferHeadroom = 2;
         /// <summary>Consecutive server states simulated without our input before the client rejoins (0.5s).</summary>
-        public const int STARVED_STATES_BEFORE_REJOIN = 30;
+        public const int StarvedStatesBeforeRejoin = 30;
 
         /// <summary>True once a welcome packet has placed this client on the server's timeline.</summary>
         public bool HasJoined { get; private set; }
@@ -68,7 +68,7 @@ namespace DeterministicRollback.Entities
             // ceil(RTT / tick length), at least 3. The epsilon stops exact multiples rounding up.
             const double TickMs = 1000.0 / 60.0;
             uint rttTicks = Math.Max(3u, (uint)Math.Ceiling(oneWayMs * 2.0 / TickMs - 1e-9));
-            startTick = serverTick + rttTicks + INPUT_BUFFER_HEADROOM;
+            startTick = serverTick + rttTicks + InputBufferHeadroom;
 
             _starvedStates = 0;
             if (HasJoined && startTick <= currentTick) return false;
@@ -92,7 +92,7 @@ namespace DeterministicRollback.Entities
             if (serverState.tick <= _startTick) return; // we sent no input for these
 
             _starvedStates = serverState.confirmedInputTick < serverState.tick ? _starvedStates + 1 : 0;
-            if (_starvedStates >= STARVED_STATES_BEFORE_REJOIN) RequestWelcome();
+            if (_starvedStates >= StarvedStatesBeforeRejoin) RequestWelcome();
         }
     }
 }

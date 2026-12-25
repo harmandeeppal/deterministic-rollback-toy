@@ -1,5 +1,4 @@
 using UnityEngine;
-using DeterministicRollback.Behaviours;
 using DeterministicRollback.Entities;
 
 namespace DeterministicRollback.DebugTools
@@ -49,7 +48,7 @@ namespace DeterministicRollback.DebugTools
             for (int i = 0; i < History.Count; i++)
             {
                 float error = History[i];
-                if (error <= ClientEntity.RECONCILIATION_TOLERANCE) continue; // too small for the client to correct
+                if (error <= ClientEntity.ReconciliationTolerance) continue; // too small for the client to correct
 
                 float height = error / scale * barSpace;
                 float x = panel.xMax - (History.Count - i) * barWidth;

@@ -3,12 +3,13 @@ using DeterministicRollback.Entities;
 using DeterministicRollback.Networking;
 using NUnit.Framework;
 using UnityEngine;
+using DeterministicRollback.Core;
 
 namespace DeterministicRollback.HeadlessTests
 {
     public class PredictionErrorHistoryTests
     {
-        private const float Dt = ClientEntity.FIXED_DELTA_TIME;
+        private const float Dt = SimulationMath.FixedDeltaTime;
 
         private ClientEntity _client;
         private ServerEntity _server;
@@ -57,7 +58,7 @@ namespace DeterministicRollback.HeadlessTests
         {
             Run((int)(5f / dt), dt);
             Assert.Greater(_history.Count, 0);
-            Assert.LessOrEqual(_history.Peak, ClientEntity.RECONCILIATION_TOLERANCE);
+            Assert.LessOrEqual(_history.Peak, ClientEntity.ReconciliationTolerance);
         }
 
         [Test]
@@ -74,7 +75,7 @@ namespace DeterministicRollback.HeadlessTests
             Run(30);
             Assert.AreEqual(rollbacksBefore + 1, _client.RollbackCount);
             Assert.Greater(_client.LastRollbackTicks, 0);
-            Assert.LessOrEqual(_history.Latest, ClientEntity.RECONCILIATION_TOLERANCE);
+            Assert.LessOrEqual(_history.Latest, ClientEntity.ReconciliationTolerance);
             Assert.AreEqual(1f, _history.Peak, 0.01f);
         }
 
@@ -88,7 +89,7 @@ namespace DeterministicRollback.HeadlessTests
 
             Run(300);
             Assert.AreEqual(300, _history.Count);
-            Assert.LessOrEqual(_history.Peak, ClientEntity.RECONCILIATION_TOLERANCE);
+            Assert.LessOrEqual(_history.Peak, ClientEntity.ReconciliationTolerance);
         }
 
         [Test]

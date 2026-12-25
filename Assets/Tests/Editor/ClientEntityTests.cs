@@ -106,7 +106,7 @@ namespace DeterministicRollback.Tests.Editor
             // Simulate 20 ticks worth of deltaTime in one frame
             client.UpdateWithDelta(20f / 60f);
 
-            // Should clamp to MAX_TICKS_PER_FRAME (10)
+            // Should clamp to MaxTicksPerFrame (10)
             Assert.AreEqual(10u, client.CurrentTick);
 
             // Next call with no additional time should process the backlog (remaining 10 ticks)

@@ -5,9 +5,6 @@ using DeterministicRollback.Core;
 
 namespace DeterministicRollback.Networking
 {
-    /// <summary>A client's request for a welcome packet. Carries no data: there is one client.</summary>
-    public struct JoinRequest { }
-
     /// <summary>
     /// Fake network simulation with latency, packet loss, and time-ordered delivery.
     /// CRITICAL: Uses List (not Queue) to allow out-of-order delivery based on deliveryTime.
@@ -15,10 +12,11 @@ namespace DeterministicRollback.Networking
     /// </summary>
     public class FakeNetworkPipe : MonoBehaviour
     {
-        // Runtime-configurable network parameters (Phase 9: UI Controls)
+        private const float MaxLatencyMs = 5000f;
+
         // Static because sending is static; this is the only place network conditions are stored.
-        private static float _latencyMs = 0f;
-        private static float _packetLossChance = 0f;
+        private static float _latencyMs;
+        private static float _packetLossChance;
 
         /// <summary>One-way latency applied to all traffic, readable without creating the pipe object.</summary>
         public static float ConfiguredLatencyMs => _latencyMs;
@@ -29,7 +27,7 @@ namespace DeterministicRollback.Networking
         public float LatencyMs
         {
             get => _latencyMs;
-            set => _latencyMs = Mathf.Clamp(value, 0f, 5000f);
+            set => _latencyMs = Mathf.Clamp(value, 0f, MaxLatencyMs);
         }
 
         /// <summary>
@@ -40,6 +38,7 @@ namespace DeterministicRollback.Networking
             get => _packetLossChance;
             set => _packetLossChance = Mathf.Clamp(value, 0f, 1f);
         }
+
         // Singleton instance
         private static FakeNetworkPipe _instance;
         public static FakeNetworkPipe Instance
@@ -62,12 +61,12 @@ namespace DeterministicRollback.Networking
         }
 
         // Unreliable channels: input and state
-        private static List<Packet<InputBatch>> _inputList = new List<Packet<InputBatch>>(1024);
-        private static List<Packet<StatePayload>> _stateList = new List<Packet<StatePayload>>(1024);
+        private static readonly List<Packet<InputBatch>> _inputList = new List<Packet<InputBatch>>(1024);
+        private static readonly List<Packet<StatePayload>> _stateList = new List<Packet<StatePayload>>(1024);
 
         // Handshake channels: delayed like everything else, but never dropped (a real client would retry)
-        private static List<Packet<JoinRequest>> _joinList = new List<Packet<JoinRequest>>(4);
-        private static List<Packet<WelcomePacket>> _welcomeList = new List<Packet<WelcomePacket>>(4);
+        private static readonly List<Packet<JoinRequest>> _joinList = new List<Packet<JoinRequest>>(4);
+        private static readonly List<Packet<WelcomePacket>> _welcomeList = new List<Packet<WelcomePacket>>(4);
 
         // Static events for subscribers
         public static event Action<InputBatch> OnInputBatchReceived;
@@ -79,7 +78,7 @@ namespace DeterministicRollback.Networking
         /// Get current time for packet delivery calculations.
         /// DESIGN NOTE: Production systems should use ITimeProvider abstraction for testability.
         /// This implementation uses direct Unity API for simplicity in a learning/reference context.
-        /// See README Time Abstraction Trade-off section.
+        /// See "Time Abstraction Trade-off" in docs/design-notes.md.
         /// </summary>
         /// <returns>Time.unscaledTime in PlayMode (production), Time.realtimeSinceStartup in EditMode (tests)</returns>
         private static float GetCurrentTime() => Application.isPlaying ? Time.unscaledTime : Time.realtimeSinceStartup;

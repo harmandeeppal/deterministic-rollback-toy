@@ -15,6 +15,14 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.
 
 ### Changed
+- Folders outside Unity's control are lowercase: `docs` and `tests/headless`.
+- Tests are named after the behaviour they cover, not the development phase that added them.
+- Client and server share one `FixedStepClock` instead of each counting ticks. The server no longer warns when a frame
+  needs exactly the maximum number of ticks.
+- Constants use C#'s PascalCase. The headless build rejects constants that start in lowercase and private fields without
+  an underscore, though it cannot detect all-capitals names. Counters other code only reads can no longer be set.
+- `ClientEntityBehaviour` and `InterpolatedEntity` moved to the `DeterministicRollback.Entities` namespace.
+- Removed Unity's unused AI and multiplayer-centre packages.
 - Pull requests need the Unity suites to pass, as well as the simulation tests. The browser demo is built only on `main`.
 - Latency and packet loss are set only on `FakeNetworkPipe`. The `latencyMs` and `lossChance` fields on
   `ClientEntity`, `ClientEntityBehaviour` and `ServerEntity` are gone.

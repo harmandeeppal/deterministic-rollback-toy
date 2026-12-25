@@ -89,7 +89,7 @@ namespace DeterministicRollback.Tests.Editor
             // Process a few ticks to let server apply confirmations
             for (int i = 0; i < 5; i++) server.UpdateWithDelta(1f / 60f);
 
-            Assert.AreEqual(9u, server.lastConfirmedInputTick);
+            Assert.AreEqual(9u, server.LastConfirmedInputTick);
             UnityEngine.Object.DestroyImmediate(go);
         }
 
@@ -117,14 +117,14 @@ namespace DeterministicRollback.Tests.Editor
             var server = go.AddComponent<ServerEntity>();
             server.Initialize();
 
-            // Provide a huge delta that would require > MAX_TICKS_PER_FRAME
+            // Provide a huge delta that would require > MaxTicksPerFrame
             server.UpdateWithDelta(1.0f); // 1 second ~ 60 ticks
 
-            // Should have processed at most MAX_TICKS_PER_FRAME ticks
-            Assert.LessOrEqual(server.ticksProcessed, ServerEntity.MAX_TICKS_PER_FRAME);
+            // Should have processed at most MaxTicksPerFrame ticks
+            Assert.LessOrEqual(server.TicksProcessed, FixedStepClock.MaxTicksPerFrame);
 
             // Timer should not be reset to zero (some backlog remains)
-            Assert.Greater(server.GetTimer(), 0f);
+            Assert.Greater(server.Timer, 0f);
 
             UnityEngine.Object.DestroyImmediate(go);
         }
@@ -179,10 +179,10 @@ namespace DeterministicRollback.Tests.Editor
             FakeNetworkPipe.SendInput(batch2, 0f, 0f);
             FakeNetworkPipe.ProcessPackets();
 
-            // Process a few ticks to update lastConfirmedInputTick
+            // Process a few ticks to update LastConfirmedInputTick
             for (int i = 0; i < 3; i++) server.UpdateWithDelta(1f / 60f);
 
-            Assert.GreaterOrEqual(server.lastConfirmedInputTick, 5u);
+            Assert.GreaterOrEqual(server.LastConfirmedInputTick, 5u);
             UnityEngine.Object.DestroyImmediate(go);
         }
     }

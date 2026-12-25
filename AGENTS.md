@@ -36,6 +36,7 @@ Unity's own suites run on GitHub for every pull request. To run them locally, us
   replay up to and including `CurrentTick`. Stopping one tick short was the project's worst bug.
 - The simulation advances only in fixed 1/60 s ticks. Never use `Time.deltaTime` or random values inside a tick.
 - Client and server must both step through `SimulationMath`, or predictions will never match.
+- Both count time with `FixedStepClock`. Do not add a second accumulator.
 - Hot paths allocate no memory: no LINQ, closures, boxing or new collections per tick or frame. Tests enforce this.
 - The client runs ahead of the server so inputs arrive in time. Read
   [ADR-016](docs/adr/adr-016-join-and-rejoin.md) before changing how it joins.

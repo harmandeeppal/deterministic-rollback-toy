@@ -110,7 +110,7 @@ Client predicts Input100 = Forward (movement)
 
 **Formula:**
 ```csharp
-float angle = 36f * currentTick * FIXED_DELTA_TIME * Mathf.Deg2Rad;
+float angle = 36f * currentTick * FixedDeltaTime * Mathf.Deg2Rad;
 inputVector = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
 ```
 
@@ -262,7 +262,7 @@ const uint JITTER_BUFFER_SIZE = 3; // buffer 3 ticks (50ms)
 ```
 
 ### 4. Buffer Management
-- `BUFFER_SIZE` (4096 ticks, 68 seconds) is far more than the 5 seconds that can be replayed; size it to what you need
+- `BufferSize` (4096 ticks, 68 seconds) is far more than the 5 seconds that can be replayed; size it to what you need
 
 ### 5. Cross-Platform Determinism
 ```csharp

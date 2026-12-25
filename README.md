@@ -77,16 +77,16 @@ Measured on an AMD Ryzen 7 7730U with .NET 10 in Release, 5,000 samples each. Un
 dotnet test tests/headless -c Release --filter "FullyQualifiedName~ReplayBenchmark" --logger "console;verbosity=detailed"
 ```
 
-Two limits keep the client from falling into a spiral: it simulates at most 10 ticks per frame, and a correction older than `MAX_RESIM_STEPS` (300 ticks) snaps to the server's state instead of replaying.
+Two limits keep the client from falling into a spiral: it simulates at most 10 ticks per frame, and a correction older than `MaxResimulationTicks` (300 ticks) snaps to the server's state instead of replaying.
 
 ## Testing
 
 | Suite | Tests | Where it runs | Status |
 |---|---|---|---|
-| `tests/headless` | 91 | GitHub Actions, or any machine with .NET | See the badge at the top |
-| EditMode and PlayMode | 84 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
+| `tests/headless` | 94 | GitHub Actions, or any machine with .NET | See the badge at the top |
+| EditMode and PlayMode | 87 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
 
-`tests/headless` includes 61 of the 84 Unity tests, plus regression and end-to-end tests of its own.
+`tests/headless` includes 64 of the 87 Unity tests, plus regression and end-to-end tests of its own.
 
 **Run without Unity** (needs the .NET 10 SDK):
 ```
@@ -99,6 +99,19 @@ end-to-end client/server tests with seeded packet loss. CI runs this on every pu
 ```
 Window → General → Test Runner → EditMode and PlayMode → Run All
 ```
+
+## Project layout
+
+| Folder | Contents |
+|---|---|
+| `Assets/Scripts` | The simulation, simulated network, client, server and demo tools |
+| `Assets/Tests` | Tests that run inside Unity |
+| `tests/headless` | Tests that run without Unity |
+| `docs` | Design notes, decisions and known debt |
+| `Packages`, `ProjectSettings` | Unity's own configuration |
+
+Unity fixes the names `Assets`, `Packages` and `ProjectSettings`, and C# folders match their namespaces, so those are
+capitalised. Everything else is lowercase.
 
 ## Known limitations
 

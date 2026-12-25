@@ -5,7 +5,7 @@ namespace DeterministicRollback.Core
     /// <summary>
     /// Pre-allocated circular buffer with ghost data protection via Slot wrapper.
     /// CRITICAL: Indexer validates stored tick matches requested tick.
-    /// Throws exception on tick mismatch to prevent silent data corruption.
+    /// Throws InvalidOperationException on tick mismatch to prevent silent data corruption.
     /// </summary>
     public class RingBuffer<T> where T : struct
     {
@@ -29,7 +29,7 @@ namespace DeterministicRollback.Core
                 Slot<T> slot = _array[tick % _capacity];
                 if (!slot.isValid || slot.tick != tick)
                 {
-                    throw new Exception($"Ghost data detected: requested tick {tick}, found tick {slot.tick} (valid={slot.isValid})");
+                    throw new InvalidOperationException($"Ghost data detected: requested tick {tick}, found tick {slot.tick} (valid={slot.isValid})");
                 }
                 return slot.data;
             }

@@ -1,8 +1,7 @@
 using UnityEngine;
-using DeterministicRollback.Entities;
 using DeterministicRollback.Networking;
 
-namespace DeterministicRollback.Behaviours
+namespace DeterministicRollback.Entities
 {
     /// <summary>
     /// MonoBehaviour wrapper for ClientEntity. Joins the server on start and supplies WASD or Auto-Move input.
@@ -11,7 +10,7 @@ namespace DeterministicRollback.Behaviours
     public class ClientEntityBehaviour : MonoBehaviour
     {
         [Tooltip("Move in a deterministic circle instead of reading WASD.")]
-        public bool autoMove = false;
+        public bool autoMove;
         private ClientEntity _client;
 
         /// <summary>

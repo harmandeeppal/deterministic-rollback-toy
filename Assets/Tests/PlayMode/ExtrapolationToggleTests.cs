@@ -4,7 +4,6 @@ using UnityEngine.TestTools;
 using UnityEngine;
 using DeterministicRollback.Core;
 using DeterministicRollback.Entities;
-using DeterministicRollback.Rendering;
 
 namespace DeterministicRollback.Tests.PlayMode
 {
@@ -21,7 +20,7 @@ namespace DeterministicRollback.Tests.PlayMode
             var s0 = new DeterministicRollback.Core.StatePayload { tick = 2u, position = new Vector2(0f, 0f), velocity = new Vector2(1f, 0f), confirmedInputTick = 0 };
             client.StateBuffer[2] = s0;
             client.DebugSetCurrentTick(3);
-            client.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME * 0.5f);
+            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
 
             // Setup InterpolatedEntity on a GameObject
             var go = new GameObject("PlayInterp");
@@ -37,7 +36,7 @@ namespace DeterministicRollback.Tests.PlayMode
             // Now disable via the public method and verify it snaps to the available state (no velocity applied)
             interp.OnExtrapolationToggleChanged(false);
             interp.transform.position = Vector3.zero;
-            client.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME * 0.5f);
+            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
             interp.LateUpdate();
 
             Assert.AreEqual(0f, interp.transform.position.x, 0.0001f, "Position should snap to available state when extrapolation is disabled");

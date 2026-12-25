@@ -6,8 +6,8 @@ namespace DeterministicRollback.Core
     /// </summary>
     public static class SimulationMath
     {
-        public const float FIXED_DELTA_TIME = 1.0f / 60.0f;
-        private const float FORCE = 10.0f;
+        public const float FixedDeltaTime = 1.0f / 60.0f;
+        private const float Force = 10.0f;
 
         /// <summary>
         /// Integrate physics for one tick.
@@ -20,10 +20,10 @@ namespace DeterministicRollback.Core
             UnityEngine.Profiling.Profiler.BeginSample("SimulationMath.Integrate");
 #endif
             // Apply input force
-            current.velocity += (input.inputVector * FORCE) * FIXED_DELTA_TIME;
+            current.velocity += (input.inputVector * Force) * FixedDeltaTime;
 
             // Integrate velocity into position
-            current.position += current.velocity * FIXED_DELTA_TIME;
+            current.position += current.velocity * FixedDeltaTime;
 
             // Update tick to match input
             current.tick = input.tick;

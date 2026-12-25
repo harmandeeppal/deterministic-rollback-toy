@@ -25,21 +25,6 @@ namespace DeterministicRollback.Tests.PlayMode
         {
             FakeNetworkPipe.Clear();
             Time.timeScale = 1f; // Reset time scale
-
-            // Clear event subscriptions
-            var eventField = typeof(FakeNetworkPipe).GetField("OnInputBatchReceived",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            if (eventField != null)
-            {
-                eventField.SetValue(null, null);
-            }
-
-            eventField = typeof(FakeNetworkPipe).GetField("OnStateReceived",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            if (eventField != null)
-            {
-                eventField.SetValue(null, null);
-            }
         }
 
         [UnityTest]

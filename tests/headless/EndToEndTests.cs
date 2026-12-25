@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using DeterministicRollback.Entities;
 using DeterministicRollback.Networking;
-using DeterministicRollback.Rendering;
 using NUnit.Framework;
 using UnityEngine;
+using DeterministicRollback.Core;
 
 namespace DeterministicRollback.HeadlessTests
 {
@@ -14,7 +14,7 @@ namespace DeterministicRollback.HeadlessTests
     /// </summary>
     public class EndToEndTests
     {
-        private const float Dt = ClientEntity.FIXED_DELTA_TIME;
+        private const float Dt = SimulationMath.FixedDeltaTime;
         private const int Second = 60;
 
         private ClientEntity _client;
@@ -100,7 +100,7 @@ namespace DeterministicRollback.HeadlessTests
             Run(10 * Second);
 
             Assert.AreEqual(10 * Second, _serverTicksWithInput);
-            Assert.LessOrEqual(WorstError(), ClientEntity.RECONCILIATION_TOLERANCE);
+            Assert.LessOrEqual(WorstError(), ClientEntity.ReconciliationTolerance);
         }
 
         [TestCase(0.1f)]
@@ -128,7 +128,7 @@ namespace DeterministicRollback.HeadlessTests
             Assert.Greater(WorstError(), 0.9f, "the desync should be visible at first");
 
             Run(5 * Second);
-            Assert.LessOrEqual(WorstError(), ClientEntity.RECONCILIATION_TOLERANCE);
+            Assert.LessOrEqual(WorstError(), ClientEntity.ReconciliationTolerance);
         }
 
         [Test]
@@ -143,7 +143,7 @@ namespace DeterministicRollback.HeadlessTests
 
             Run(5 * Second);
             Assert.AreEqual(5 * Second, _serverTicksWithInput);
-            Assert.LessOrEqual(WorstError(), ClientEntity.RECONCILIATION_TOLERANCE);
+            Assert.LessOrEqual(WorstError(), ClientEntity.ReconciliationTolerance);
         }
 
         [Test]
@@ -163,7 +163,7 @@ namespace DeterministicRollback.HeadlessTests
 
             Run(5 * Second);
             Assert.AreEqual(5 * Second, _serverTicksWithInput);
-            Assert.LessOrEqual(WorstError(), ClientEntity.RECONCILIATION_TOLERANCE);
+            Assert.LessOrEqual(WorstError(), ClientEntity.ReconciliationTolerance);
         }
 
         [Test]

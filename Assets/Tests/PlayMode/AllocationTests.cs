@@ -50,9 +50,9 @@ namespace DeterministicRollback.Tests.PlayMode
         {
             for (int i = 0; i < count; i++)
             {
-                _client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                _client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
                 FakeNetworkPipe.ProcessPackets();
-                _server.UpdateWithDelta(ServerEntity.FIXED_DELTA_TIME);
+                _server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
         }
 
@@ -148,8 +148,8 @@ namespace DeterministicRollback.Tests.PlayMode
             // Act: Simulate 60 ticks (1 second)
             for (int i = 0; i < 60; i++)
             {
-                _client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
-                _server.UpdateWithDelta(ServerEntity.FIXED_DELTA_TIME);
+                _client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
+                _server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
                 FakeNetworkPipe.ProcessPackets();
 
                 if (i % 20 == 0) yield return null;
@@ -178,8 +178,8 @@ namespace DeterministicRollback.Tests.PlayMode
             // Act: Simulate 10 ticks (profiler recording state is undefined in tests)
             for (int i = 0; i < 10; i++)
             {
-                _client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
-                _server.UpdateWithDelta(ServerEntity.FIXED_DELTA_TIME);
+                _client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
+                _server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
                 FakeNetworkPipe.ProcessPackets();
             }
 

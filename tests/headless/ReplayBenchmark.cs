@@ -21,12 +21,12 @@ namespace DeterministicRollback.HeadlessTests
 
         [TestCase(10u)]
         [TestCase(60u)]
-        [TestCase(ClientEntity.MAX_RESIM_STEPS)]
+        [TestCase(ClientEntity.MaxResimulationTicks)]
         public void ReplayTicks(uint ticks)
         {
             FakeNetworkPipe.Clear();
             var client = new ClientEntity { UseAutoMove = true };
-            for (int i = 0; i < 400; i++) client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+            for (int i = 0; i < 400; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             uint serverTick = client.CurrentTick - ticks;
 
             var warmUp = Stopwatch.StartNew();

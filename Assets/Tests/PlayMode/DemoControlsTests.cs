@@ -38,13 +38,13 @@ namespace DeterministicRollback.Tests.PlayMode
             // Act: Simulate exactly 60 ticks (1 second at 60Hz)
             for (int i = 0; i < 60; i++)
             {
-                client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
 
             // Assert: Tick 60 should produce specific vector
             // Formula: angle = 36 * 60 * (1/60) * Deg2Rad = 36 * Deg2Rad = 0.6283 radians
             // Vector: (Cos(0.6283), Sin(0.6283)) ≈ (0.809, 0.588)
-            float expectedAngle = 36f * 60f * ClientEntity.FIXED_DELTA_TIME * Mathf.Deg2Rad;
+            float expectedAngle = 36f * 60f * SimulationMath.FixedDeltaTime * Mathf.Deg2Rad;
             Vector2 expectedInput = new Vector2(Mathf.Cos(expectedAngle), Mathf.Sin(expectedAngle));
 
             // Retrieve the input stored at tick 60
@@ -108,7 +108,7 @@ namespace DeterministicRollback.Tests.PlayMode
             client.InputProvider = () => manualInput;
 
             // Act: Simulate 1 tick
-            client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+            client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             // Assert: Input should be manual, not Auto-Move
             var actualInput = client.InputBuffer[1];
@@ -117,7 +117,7 @@ namespace DeterministicRollback.Tests.PlayMode
             Assert.AreEqual(manualInput.y, actualInput.inputVector.y, 0.0001f, "Y should match manual input");
 
             // Verify it's NOT the Auto-Move formula
-            float autoMoveAngle = 36f * 1f * ClientEntity.FIXED_DELTA_TIME * Mathf.Deg2Rad;
+            float autoMoveAngle = 36f * 1f * SimulationMath.FixedDeltaTime * Mathf.Deg2Rad;
             Vector2 autoMoveInput = new Vector2(Mathf.Cos(autoMoveAngle), Mathf.Sin(autoMoveAngle));
             Assert.AreNotEqual(autoMoveInput.x, actualInput.inputVector.x, "Should NOT match Auto-Move X");
         }
@@ -198,7 +198,7 @@ namespace DeterministicRollback.Tests.PlayMode
             // Act: Simulate 10 ticks with Auto-Move
             for (int i = 0; i < 10; i++)
             {
-                client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
 
             // Toggle off
@@ -209,7 +209,7 @@ namespace DeterministicRollback.Tests.PlayMode
             {
                 for (int i = 0; i < 10; i++)
                 {
-                    client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                    client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
                 }
             });
 

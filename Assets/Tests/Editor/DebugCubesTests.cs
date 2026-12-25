@@ -3,7 +3,6 @@ using UnityEngine;
 using DeterministicRollback.Core;
 using DeterministicRollback.DebugTools;
 using DeterministicRollback.Entities;
-using DeterministicRollback.Rendering;
 
 namespace DeterministicRollback.Tests.Editor
 {
@@ -26,7 +25,7 @@ namespace DeterministicRollback.Tests.Editor
             // Run 10 ticks
             for (int i = 0; i < 10; i++)
             {
-                serverEntity.UpdateWithDelta(ServerEntity.FIXED_DELTA_TIME);
+                serverEntity.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
 
             // Assert: Red cube position matches server state
@@ -65,7 +64,7 @@ namespace DeterministicRollback.Tests.Editor
             // Run client forward 10 ticks (server stays at origin)
             for (int i = 0; i < 10; i++)
             {
-                clientEntity.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                clientEntity.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
             // Don't update server - it stays at origin
 
@@ -102,7 +101,7 @@ namespace DeterministicRollback.Tests.Editor
             // Run 100 simulation ticks to build history
             for (int i = 0; i < 100; i++)
             {
-                clientEntity.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                clientEntity.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
 
             // Verify history buffer contains data
@@ -210,7 +209,7 @@ namespace DeterministicRollback.Tests.Editor
             // Run client forward many ticks to create large distance
             for (int i = 0; i < 100; i++)
             {
-                clientEntity.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                clientEntity.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
             // Don't update server - stays at origin
 
@@ -249,7 +248,7 @@ namespace DeterministicRollback.Tests.Editor
             // Run 1000 ticks to cross wrap boundary
             for (int i = 0; i < 1000; i++)
             {
-                clientEntity.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+                clientEntity.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
 
             // Assert: CurrentTick is well past buffer wrap point
@@ -295,7 +294,7 @@ namespace DeterministicRollback.Tests.Editor
             clientEntity.StateBuffer[0] = s0;
             clientEntity.StateBuffer[1] = s1;
             clientEntity.DebugSetCurrentTick(2);
-            clientEntity.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME * 0.5f); // Halfway through tick 2
+            clientEntity.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f); // Halfway through tick 2
 
             // Call interpolation
             interpolatedEntity.LateUpdate();

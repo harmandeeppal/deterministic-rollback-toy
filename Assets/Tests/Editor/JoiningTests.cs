@@ -9,7 +9,7 @@ namespace DeterministicRollback.Tests.Editor
     /// <summary>Joining the server through a welcome packet.</summary>
     public class JoiningTests
     {
-        const uint INPUT_BUFFER_HEADROOM = 2;
+        const uint InputBufferHeadroom = 2;
 
         static uint ComputeRttTicks(float oneWayMs)
         {
@@ -35,7 +35,7 @@ namespace DeterministicRollback.Tests.Editor
             uint startTick = 100u;
             float oneWayMs = 100f; // example
             var rttTicks = ComputeRttTicks(oneWayMs);
-            var expected = startTick + rttTicks + INPUT_BUFFER_HEADROOM;
+            var expected = startTick + rttTicks + InputBufferHeadroom;
 
             Assert.AreEqual(114u, expected);
         }
@@ -51,7 +51,7 @@ namespace DeterministicRollback.Tests.Editor
             var client = new ClientEntity();
             client.HandleWelcomePacket(welcome, oneWayMs: 100f);
 
-            Assert.AreEqual(123u, client.lastServerConfirmedInputTick);
+            Assert.AreEqual(123u, client.LastServerConfirmedInputTick);
         }
 
         [Test]
@@ -65,13 +65,13 @@ namespace DeterministicRollback.Tests.Editor
 
             // Compute expected
             var rttTicks = ComputeRttTicks(50f);
-            uint expectedStart = welcome.startTick + rttTicks + ClientSession.INPUT_BUFFER_HEADROOM;
+            uint expectedStart = welcome.startTick + rttTicks + ClientSession.InputBufferHeadroom;
 
             Assert.AreEqual(expectedStart, client.CurrentTick);
             var stored = client.GetState(expectedStart - 1);
             Assert.AreEqual(new Vector2(3, 4), stored.position);
             Assert.AreEqual(expectedStart - 1, stored.tick);
-            Assert.AreEqual(77u, client.lastServerConfirmedInputTick);
+            Assert.AreEqual(77u, client.LastServerConfirmedInputTick);
         }
 
         [Test]
@@ -81,7 +81,7 @@ namespace DeterministicRollback.Tests.Editor
             uint serverStartTick = 100u;
             float oneWayMs = 50f; // RTT 100ms -> ~6 ticks
             var rttTicks = ComputeRttTicks(oneWayMs);
-            var clientStartTick = serverStartTick + rttTicks + INPUT_BUFFER_HEADROOM;
+            var clientStartTick = serverStartTick + rttTicks + InputBufferHeadroom;
 
             // Warped state should be written at clientStartTick - 1
             uint storeTick = clientStartTick - 1;
@@ -114,7 +114,7 @@ namespace DeterministicRollback.Tests.Editor
             server.Initialize();
 
             // Run a few client ticks which should enqueue input batches
-            for (int i = 0; i < 5; i++) client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
+            for (int i = 0; i < 5; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             // Deliver pending network packets to server
             FakeNetworkPipe.ProcessPackets();
@@ -141,7 +141,7 @@ namespace DeterministicRollback.Tests.Editor
             var go = new GameObject("ServerEntity_TestGO");
             var server = go.AddComponent<ServerEntity>();
             server.Initialize();
-            for (int i = 0; i < 10; i++) server.UpdateWithDelta(ServerEntity.FIXED_DELTA_TIME);
+            for (int i = 0; i < 10; i++) server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             // Prepare an authoritative state from the server (use current state but set explicit tick)
             uint targetTick = server.ServerTick - 1u;

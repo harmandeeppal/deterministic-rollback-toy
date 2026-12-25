@@ -10,6 +10,8 @@
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Applies the naming rules in .editorconfig. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- Unity assigns serialized fields itself, so "never assigned" is noise here. -->
     <NoWarn>$(NoWarn);CS0649</NoWarn>
   </PropertyGroup>

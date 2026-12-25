@@ -5,7 +5,6 @@ using UnityEngine.TestTools;
 using UnityEngine;
 using DeterministicRollback.Core;
 using DeterministicRollback.Entities;
-using DeterministicRollback.Rendering;
 
 namespace DeterministicRollback.Tests.Editor
 {
@@ -27,7 +26,7 @@ namespace DeterministicRollback.Tests.Editor
             client.DebugSetCurrentTick(2); // next to simulate
 
             // Set timer to half tick
-            client.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME * 0.5f);
+            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
 
             var go = new GameObject("Interp");
             var interp = go.AddComponent<InterpolatedEntity>();
@@ -63,7 +62,7 @@ namespace DeterministicRollback.Tests.Editor
             Assert.AreEqual(0f, interp.transform.position.x, 0.001f);
 
             // alpha = 1
-            client.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME);
+            client.DebugSetTimer(SimulationMath.FixedDeltaTime);
             interp.LateUpdate();
             Assert.AreEqual(10f, interp.transform.position.x, 0.001f);
 
@@ -81,7 +80,7 @@ namespace DeterministicRollback.Tests.Editor
             client.StateBuffer[0] = s0;
             client.DebugSetCurrentTick(2); // renderTick = 1
 
-            client.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME * 0.5f);
+            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
 
             var go = new GameObject("InterpMiss");
             var interp = go.AddComponent<InterpolatedEntity>();
@@ -91,8 +90,8 @@ namespace DeterministicRollback.Tests.Editor
             LogAssert.Expect(UnityEngine.LogType.Warning, "Interpolation buffer miss at tick 1. Using extrapolation fallback.");
             interp.LateUpdate();
 
-            // Fallback computes s0.position + s0.velocity * (timer + FIXED_DELTA_TIME)
-            float expectedX = 2f + 1f * (ClientEntity.FIXED_DELTA_TIME * 1.5f);
+            // Fallback computes s0.position + s0.velocity * (timer + FixedDeltaTime)
+            float expectedX = 2f + 1f * (SimulationMath.FixedDeltaTime * 1.5f);
             Assert.AreEqual(expectedX, interp.transform.position.x, 0.0001f);
 
             UnityEngine.Object.DestroyImmediate(go);
@@ -122,7 +121,7 @@ namespace DeterministicRollback.Tests.Editor
             var client = new ClientEntity();
             client.Initialize();
 
-            uint a = ClientEntity.BUFFER_SIZE - 1u;
+            uint a = ClientEntity.BufferSize - 1u;
             uint b = a + 1u; // wraps to buffer boundary
 
             var s0 = new StatePayload { tick = a, position = new Vector2(0f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
@@ -132,7 +131,7 @@ namespace DeterministicRollback.Tests.Editor
             client.StateBuffer[b] = s1;
 
             client.DebugSetCurrentTick(b + 1u);
-            client.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME * 0.5f);
+            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
 
             var go = new GameObject("InterpWrap");
             var interp = go.AddComponent<InterpolatedEntity>();
@@ -156,7 +155,7 @@ namespace DeterministicRollback.Tests.Editor
             client.StateBuffer[2] = s0;
             client.DebugSetCurrentTick(3); // renderTick = 2
 
-            client.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME * 0.5f);
+            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
 
             var go = new GameObject("InterpExtrap");
             var interp = go.AddComponent<InterpolatedEntity>();
@@ -171,7 +170,7 @@ namespace DeterministicRollback.Tests.Editor
             // Disable extrapolation: should snap to available state's position
             interp.transform.position = Vector3.zero;
             interp.allowExtrapolation = false;
-            client.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME * 0.5f);
+            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
             interp.LateUpdate();
             Assert.AreEqual(0f, interp.transform.position.x, 0.0001f);
 
@@ -222,7 +221,7 @@ namespace DeterministicRollback.Tests.Editor
             client.StateBuffer[0] = s0;
             client.StateBuffer[1] = s1;
             client.DebugSetCurrentTick(2);
-            client.DebugSetTimer(ClientEntity.FIXED_DELTA_TIME * 0.5f);
+            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
 
             var go = new GameObject("InterpGC");
             var interp = go.AddComponent<InterpolatedEntity>();
