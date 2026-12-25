@@ -46,4 +46,4 @@ Option 3.
 ## Verification
 
 `HeadlessTests/EndToEndTests.cs`: joining at 0 to 1000 ms, latency raised from 50 to 300 ms, and a two-second freeze.
-Not yet verified in Unity.
+In Unity, `RollbackDemoTests` checks joining in the real demo scene.
