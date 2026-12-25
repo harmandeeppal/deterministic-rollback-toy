@@ -5,7 +5,7 @@ Notable changes, newest first. The project has no numbered releases yet.
 ## Unreleased
 
 ### Added
-- Playable demo scene with controls and a live prediction-error graph. Not yet run in Unity.
+- Playable demo scene with controls and a live prediction-error graph.
 - `HeadlessTests`: runs the simulation without Unity, on GitHub Actions for every pull request.
 - Joining the server through a request and welcome packet, and rejoining when the client falls out of step
   ([ADR-016](Docs/adr/adr-016-join-and-rejoin.md)).
@@ -23,6 +23,8 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Hard snaps were overwritten by old predictions.
 - The first update after a welcome packet threw an exception.
 - The latency, packet loss and Auto-Move controls had no effect.
+- Built versions of the demo rendered bright pink, and Auto-Move had no visible checkbox.
+- The interpolation memory test failed at random, because it measured the whole editor's memory.
 - The client allocated memory on every update, and the server left a network subscription behind when destroyed.
 
 ## 2026-01-13

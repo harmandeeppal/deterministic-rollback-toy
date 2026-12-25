@@ -21,6 +21,7 @@ namespace DeterministicRollback.DebugTools
 
         private GUIStyle _labelStyle;
         private GUIStyle _buttonStyle;
+        private GUIStyle _toggleStyle;
         private bool _stylesInitialized = false;
 
         /// <summary>Set the references from code, for scenes built at runtime.</summary>
@@ -80,7 +81,7 @@ namespace DeterministicRollback.DebugTools
             GUILayout.Space(10);
             if (_client != null)
             {
-                _client.autoMove = GUILayout.Toggle(_client.autoMove, " Auto-Move (off: use WASD)", _labelStyle);
+                _client.autoMove = GUILayout.Toggle(_client.autoMove, " Auto-Move (off: use WASD)", _toggleStyle);
             }
             else
             {
@@ -122,6 +123,11 @@ namespace DeterministicRollback.DebugTools
             {
                 fontSize = 14
             };
+
+            // Built on the toggle skin: a label style draws no checkbox.
+            _toggleStyle = new GUIStyle(GUI.skin.toggle) { fontSize = 14 };
+            _toggleStyle.normal.textColor = _toggleStyle.onNormal.textColor = Color.white;
+            _toggleStyle.hover.textColor = _toggleStyle.onHover.textColor = Color.white;
 
             _stylesInitialized = true;
         }

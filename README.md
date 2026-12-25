@@ -5,6 +5,8 @@
 [![Headless tests](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml/badge.svg?branch=main)](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/headless-tests.yml)
 [![Unity](https://img.shields.io/badge/Unity-6000.3.2f1-blue)](https://unity.com/)
 
+![The demo: forced desyncs and 30% packet loss, each corrected by a rollback](Docs/images/rollback-demo.gif)
+
 ## What it shows
 
 In an online game, waiting for the server before showing your own movement feels slow: at 150 ms ping, every key press
@@ -53,7 +55,7 @@ More detail: [design notes](Docs/design-notes.md), [how joining works](Docs/adr/
 
 ### Allocations
 
-**Hot paths allocate 0 bytes.** `HeadlessTests` asserts this over 1,000 frames of a connected session at 50% packet loss, and separately for interpolation. That is measured on .NET 10. The matching test in Unity (`Phase10GCVerificationTests`) has not been run yet.
+**Hot paths allocate 0 bytes.** `HeadlessTests` asserts this over 1,000 frames of a connected session at 50% packet loss, and separately for interpolation. That is measured on .NET 10. In Unity, `Phase10GCVerificationTests` and `Phase7EditModeTests` check the same with Unity's own allocation recorder.
 
 ### Replay Cost
 
@@ -78,7 +80,7 @@ Two limits keep the client from falling into a spiral: it simulates at most 10 t
 | Suite | Tests | Where it runs | Status |
 |---|---|---|---|
 | `HeadlessTests` | 91 | GitHub Actions, or any machine with .NET | See the badge at the top |
-| EditMode and PlayMode | 84 | Unity 6000.3.2f1 | Not run since the rollback fixes |
+| EditMode and PlayMode | 84 | Unity 6000.3.2f1, by hand for now | All passed on 25 December 2026 |
 
 `HeadlessTests` includes 61 of the 84 Unity tests, plus regression and end-to-end tests of its own.
 
@@ -119,9 +121,6 @@ Window → General → Test Runner → EditMode and PlayMode → Run All
 6. **No prediction smoothing**
    - Large corrections and rejoins are visible jumps
    - Production: Add position/velocity smoothing over 2-3 frames
-
-7. **Not yet verified in Unity**
-   - The rollback fixes and the demo scene have been tested without Unity, but not run in the editor
 
 ## Learning resources
 
