@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Status:** Accepted
-- **Code:** `ClientEntity.Connect`, `HandleWelcomePacket`, `RejoinIfInputsArriveLate`
+- **Code:** `ClientEntity.Connect` and `HandleWelcomePacket`
 
 ## Context
 
@@ -42,7 +42,6 @@ Option 3.
 - Join and welcome packets are delayed but never dropped by the simulated network. Over a real one they would need
   a retry.
 - RTT is taken from the configured latency. A real client would have to measure it.
-- `ClientEntity` now covers prediction, reconciliation and joining. Joining should move to its own class.
 
 ## Verification
 
