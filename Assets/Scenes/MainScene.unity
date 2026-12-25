@@ -44,6 +44,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8f2a83ebce4044a38bb82117f148749d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _surface: {fileID: 2100000, guid: ec997352b0e94644b2920546188c105e, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

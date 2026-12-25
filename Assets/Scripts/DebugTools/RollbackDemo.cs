@@ -18,6 +18,10 @@ namespace DeterministicRollback.DebugTools
         private const float MinimumZoom = 6f;
         private const float ZoomSpeed = 4f;
 
+        // Referenced by the scene so that Unity includes its shader in builds. Shapes made in code do not do that,
+        // and would render bright pink.
+        [SerializeField] private Material _surface;
+
         public ServerEntity Server { get; private set; }
         public ClientEntityBehaviour Client { get; private set; }
         public Transform ServerCube { get; private set; }
@@ -30,6 +34,8 @@ namespace DeterministicRollback.DebugTools
 
         void Awake()
         {
+            if (_surface == null) Debug.LogError("RollbackDemo needs a surface material, or builds render pink.", this);
+
             Server = Child("Server").AddComponent<ServerEntity>();
             Client = Child("Client").AddComponent<ClientEntityBehaviour>();
             Client.autoMove = true;
@@ -99,6 +105,7 @@ namespace DeterministicRollback.DebugTools
             shape.name = shapeName;
             shape.transform.SetParent(transform, false);
             Destroy(shape.GetComponent<Collider>()); // the simulation does its own physics
+            if (_surface != null) shape.GetComponent<Renderer>().sharedMaterial = _surface;
             return shape.transform;
         }
 
