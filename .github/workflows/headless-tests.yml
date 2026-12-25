@@ -1,7 +1,10 @@
 name: Headless tests
 
+# No run after merging into dev: its rules require an up-to-date, passing pull request, so it would only repeat that.
+# main does not require up-to-date branches, so it is tested again after a merge.
 on:
   push:
+    branches: [ main ]
   pull_request:
 
 permissions:
