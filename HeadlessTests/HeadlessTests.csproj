@@ -34,6 +34,8 @@
     <Compile Include="../Assets/Tests/Editor/Phase5*.cs" LinkBase="EditMode" />
     <Compile Include="../Assets/Tests/Editor/Phase6*.cs" LinkBase="EditMode" />
     <Compile Include="../Assets/Tests/Editor/Phase7*.cs" LinkBase="EditMode" />
+    <!-- PlayMode tests that never wait for a frame. -->
+    <Compile Include="../Assets/Tests/PlayMode/Phase9*.cs" LinkBase="PlayMode" />
   </ItemGroup>
 
 </Project>
