@@ -22,9 +22,11 @@ concurrency:
 jobs:
   test:
     name: Run Unity Tests
+    # A push to dev is a merged pull request, already tested. It only needs the browser build below.
     # Pull requests from forks never receive secrets, so Unity could not start for them.
     if: >-
       vars.UNITY_CI == 'true' &&
+      !(github.event_name == 'push' && github.ref == 'refs/heads/dev') &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -63,7 +65,8 @@ jobs:
   web-build:
     name: Build browser demo
     needs: test # also keeps the two jobs from using the licence at once
-    if: github.event_name != 'pull_request'
+    # Runs when the tests passed, or were skipped because this is a push to dev.
+    if: ${{ !failure() && !cancelled() && vars.UNITY_CI == 'true' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
 

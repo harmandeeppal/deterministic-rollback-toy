@@ -13,7 +13,7 @@ installed locally: Unity Hub is enough to create the licence file.
    - `UNITY_EMAIL`: the Unity account's email address
    - `UNITY_PASSWORD`: the Unity account's password
 4. On the **Variables** tab of the same page, add `UNITY_CI` with the value `true`.
-5. Push to `dev`, or open a pull request into it. Once this workflow is on `main`, it can also be started by hand from
+5. Open a pull request into `dev`, or push to one that is open. Once this workflow is on `main`, it can also be started by hand from
    **Actions → Unity Tests → Run workflow**.
 
 Never commit the licence file or paste it into an issue, pull request or chat.
@@ -22,7 +22,7 @@ Until step 4 the workflow is skipped. A skipped run means the Unity tests were *
 
 ## Browser demo
 
-After the tests pass on `dev` or `main`, the workflow also builds the demo for the browser and attaches it to the run as
+After a merge into `dev` or `main`, the workflow builds the demo for the browser and attaches it to the run as
 `browser-demo`. It is not published anywhere yet.
 
 ## Why not a self-hosted runner
