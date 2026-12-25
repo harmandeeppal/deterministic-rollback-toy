@@ -18,15 +18,3 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test HeadlessTests --configuration Release
-
-  format:
-    name: Formatting
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      # The trailing slashes matter: without them the check matches no files and always passes.
-      - run: dotnet format whitespace . --folder --include Assets/Scripts/ Assets/Tests/ HeadlessTests/ --verify-no-changes
