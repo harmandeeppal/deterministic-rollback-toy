@@ -1,4 +1,5 @@
 using UnityEngine;
+using DeterministicRollback.Behaviours;
 using DeterministicRollback.Entities;
 using DeterministicRollback.Networking;
 
@@ -11,17 +12,28 @@ namespace DeterministicRollback.DebugTools
     public class SimulationUI : MonoBehaviour
     {
         [Header("Entity References")]
-        [SerializeField] private ClientEntity _clientWrapper;
+        [SerializeField] private ClientEntityBehaviour _client;
         [SerializeField] private ServerEntity _serverEntity;
 
         // UI state
         private float _latencyMs = 50f;
         private float _packetLoss = 0f; // 0.0 to 0.5 (0-50%)
-        private bool _autoMove = false;
 
         private GUIStyle _labelStyle;
         private GUIStyle _buttonStyle;
         private bool _stylesInitialized = false;
+
+        // Runs before any Start, so the client joins with the latency shown on the slider.
+        void Awake()
+        {
+            ApplyNetworkConditions();
+        }
+
+        private void ApplyNetworkConditions()
+        {
+            FakeNetworkPipe.Instance.LatencyMs = _latencyMs;
+            FakeNetworkPipe.Instance.PacketLossChance = _packetLoss;
+        }
 
         void OnGUI()
         {
@@ -35,22 +47,12 @@ namespace DeterministicRollback.DebugTools
             GUILayout.Label($"One-Way Latency: {_latencyMs:F0} ms", _labelStyle);
             _latencyMs = GUILayout.HorizontalSlider(_latencyMs, 0f, 1000f);
 
-            // Update FakeNetworkPipe
-            if (FakeNetworkPipe.Instance != null)
-            {
-                FakeNetworkPipe.Instance.LatencyMs = _latencyMs;
-            }
-
             // Packet Loss Slider (0-50%)
             GUILayout.Space(10);
             GUILayout.Label($"Packet Loss: {(_packetLoss * 100f):F1}%", _labelStyle);
             _packetLoss = GUILayout.HorizontalSlider(_packetLoss, 0f, 0.5f);
 
-            // Update FakeNetworkPipe
-            if (FakeNetworkPipe.Instance != null)
-            {
-                FakeNetworkPipe.Instance.PacketLossChance = _packetLoss;
-            }
+            ApplyNetworkConditions();
 
             // Force Desync Button
             GUILayout.Space(10);
@@ -69,14 +71,13 @@ namespace DeterministicRollback.DebugTools
 
             // Auto-Move Toggle
             GUILayout.Space(10);
-            bool newAutoMove = GUILayout.Toggle(_autoMove, " Auto-Move (Deterministic Circle)", _labelStyle);
-            if (newAutoMove != _autoMove)
+            if (_client != null)
             {
-                _autoMove = newAutoMove;
-                // Update ClientEntity (wrapper pattern - find the actual client logic)
-                // For now, assume _clientWrapper has a public ClientEntity reference
-                // This will be wired up in the scene
-                Debug.Log($"Auto-Move: {(_autoMove ? "ENABLED" : "DISABLED")}");
+                _client.autoMove = GUILayout.Toggle(_client.autoMove, " Auto-Move (Deterministic Circle)", _labelStyle);
+            }
+            else
+            {
+                GUILayout.Label("Auto-Move unavailable: assign the client in the inspector", _labelStyle);
             }
 
             // Status Display
@@ -88,18 +89,12 @@ namespace DeterministicRollback.DebugTools
                 GUILayout.Label($"Server Tick: {_serverEntity.ServerTick}", _labelStyle);
             }
 
-            // Note: ClientEntity is not a MonoBehaviour, so we'd need a wrapper to access CurrentTick
-            // This is acceptable for Phase 9 - the UI is functional for testing
-            GUILayout.Label($"Auto-Move: {(_autoMove ? "ON" : "OFF")}", _labelStyle);
+            if (_client != null && _client.Client != null)
+            {
+                GUILayout.Label($"Client Tick: {_client.Client.CurrentTick}", _labelStyle);
+            }
 
             GUILayout.EndArea();
-        }
-
-        void Update()
-        {
-            // Apply Auto-Move state to client if wrapper exists
-            // This assumes a MonoBehaviour wrapper pattern for ClientEntity
-            // For testing purposes, this can be manually wired
         }
 
         private void InitializeStyles()

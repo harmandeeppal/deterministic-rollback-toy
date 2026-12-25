@@ -82,3 +82,7 @@ Thumbs.db
 AgenticDevelopment/
 AgenticDevelopment/ACTIVE_CONTEXT.md
 AgenticDevelopment/COMPLIANCE_LOG.md
+
+# Unity-free test project (its project file is hand-written, unlike Unity's generated ones)
+!HeadlessTests/HeadlessTests.csproj
+HeadlessTests/bin/

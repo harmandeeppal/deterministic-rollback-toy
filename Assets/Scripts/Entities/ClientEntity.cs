@@ -6,40 +6,56 @@ using DeterministicRollback.Networking;
 namespace DeterministicRollback.Entities
 {
     /// <summary>
-    /// Non-Mono-client simulation core. Designed to be testable in EditMode (constructed with `new`).
-    /// Runs a fixed-step simulation at 60Hz using a time accumulator pattern.
-    /// </summary>
-    /// <summary>
-    /// Testable client-side simulation core. Runs a fixed-step 60Hz simulation using an accumulator.
-    /// Handles input capture, batch sending, deterministic integration and StateBuffer writes.
+    /// Client-side prediction and reconciliation, as a plain class so it can be tested without a scene.
+    /// Runs a fixed 60Hz simulation from an accumulator.
+    ///
+    /// Invariant: <see cref="CurrentTick"/> is the last simulated tick, and StateBuffer always holds its state.
     /// </summary>
     public class ClientEntity
     {
         public const int MAX_TICKS_PER_FRAME = 10;
         public const float FIXED_DELTA_TIME = 1f / 60f;
 
-        // Tick counter: number of ticks simulated so far. Starts at 0 (spawn state at tick 0).
+        // Handshake
+        public const uint INPUT_BUFFER_HEADROOM = 2;
+        /// <summary>Consecutive server states simulated without our input before the client rejoins (0.5s).</summary>
+        public const int STARVED_STATES_BEFORE_REJOIN = 30;
+
+        // Reconciliation
+        public const uint BUFFER_SIZE = 4096u;
+        public const uint MAX_RESIM_STEPS = 300u;
+        public const float RECONCILIATION_TOLERANCE = 0.01f;
+
+        /// <summary>Last simulated tick. Starts at 0, the spawn state.</summary>
         public uint CurrentTick { get; private set; }
 
-        // Buffers (pre-allocated ring buffers)
         public RingBuffer<InputPayload> InputBuffer { get; private set; }
         public RingBuffer<StatePayload> StateBuffer { get; private set; }
 
-        // Batch container reused every tick (value-type snapshot when sent)
-        private InputBatch _batchContainer;
-
-        private float _timer = 0f;
         public int ticksProcessed = 0;
 
-        // Network parameters (configurable from wrapper or tests)
-        public float latencyMs = 0f;
-        public float lossChance = 0f; // 0.0 .. 1.0
-
-        // Input provider (in tests or wrapper set to supply input vector): returns Vector2 for current tick
+        /// <summary>Supplies the input vector for each simulated tick.</summary>
         public Func<Vector2> InputProvider = () => Vector2.zero;
 
-        // Phase 9: Auto-Move toggle for deterministic circular motion
+        /// <summary>When true, input is a deterministic circle derived from the tick instead of InputProvider.</summary>
         public bool UseAutoMove { get; set; } = false;
+
+        public uint lastServerConfirmedInputTick { get; private set; } = 0;
+
+        /// <summary>True once a welcome packet has placed this client on the server's timeline.</summary>
+        public bool HasJoined { get; private set; }
+
+        public event Action OnReconciliationPerformed;
+
+        private float _timer = 0f;
+
+        // Newest server state not yet reconciled; older ones are superseded.
+        private StatePayload? _latestServerState = null;
+
+        private bool _managesSession; // set by Connect(): join before simulating, rejoin when out of step
+        private bool _awaitingWelcome;
+        private uint _sessionStartTick;
+        private int _starvedStates;
 
         public ClientEntity()
         {
@@ -47,41 +63,54 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
-        /// Initialize buffers and spawn state. Safe to call multiple times to reset client state.
+        /// Reset to the spawn state and subscribe to the network. Safe to call multiple times.
         /// </summary>
         public void Initialize()
         {
-            InputBuffer = new RingBuffer<InputPayload>(4096);
-            StateBuffer = new RingBuffer<StatePayload>(4096);
+            InputBuffer = new RingBuffer<InputPayload>(BUFFER_SIZE);
+            StateBuffer = new RingBuffer<StatePayload>(BUFFER_SIZE);
+            StateBuffer[0] = new StatePayload();
 
-            var spawnState = new StatePayload
-            {
-                tick = 0,
-                position = Vector2.zero,
-                velocity = Vector2.zero,
-                confirmedInputTick = 0
-            };
-
-            StateBuffer[0] = spawnState;
-            CurrentTick = 0; // nothing simulated yet; tick 0 is spawn
-            _batchContainer = new InputBatch();
+            CurrentTick = 0;
             _timer = 0f;
             ticksProcessed = 0;
+            lastServerConfirmedInputTick = 0;
+            _latestServerState = null;
+
+            HasJoined = false;
+            _managesSession = false;
+            _awaitingWelcome = false;
+            _sessionStartTick = 0;
+            _starvedStates = 0;
+
+            // Subscribing allocates, so it happens here and never in the per-frame path.
+            Unsubscribe();
+            FakeNetworkPipe.OnStateReceived += OnStateReceived;
+            FakeNetworkPipe.OnWelcomeReceived += OnWelcomeReceived;
         }
 
         /// <summary>
-        /// Main update to be called every frame. Accumulates Time.deltaTime and simulates fixed ticks.
-        /// Designed to be called from both tests (EditMode) and a MonoBehaviour wrapper in PlayMode.
+        /// Ask the server to let this client in. Simulation waits for the welcome packet, and the client
+        /// rejoins by itself if it later falls out of step (for example when latency rises).
         /// </summary>
+        public void Connect()
+        {
+            _managesSession = true;
+            RequestWelcome();
+        }
+
         /// <summary>
-        /// Advance simulation by consuming accumulated time (call every frame).
-        /// Runs up to <see cref="MAX_TICKS_PER_FRAME"/> ticks to prevent spiral-of-death.
-        /// This method is a hot path and must not allocate GC memory per tick.
+        /// Stop listening to the network. Call when discarding the client: the pipe's events are static.
         /// </summary>
+        public void Disconnect()
+        {
+            Unsubscribe();
+            _managesSession = false;
+            _awaitingWelcome = false;
+        }
+
         /// <summary>
-        /// Advance simulation by consuming accumulated time (call every frame).
-        /// Runs up to <see cref="MAX_TICKS_PER_FRAME"/> ticks to prevent spiral-of-death.
-        /// This method is a hot path and must not allocate GC memory per tick.
+        /// Advance simulation by Time.deltaTime. Call once per frame.
         /// </summary>
         public void Update()
         {
@@ -89,27 +118,22 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
-        /// Advance simulation using an explicit deltaTime. Useful for deterministic EditMode tests.
+        /// Advance simulation by an explicit delta, up to <see cref="MAX_TICKS_PER_FRAME"/> ticks.
+        /// Hot path: must not allocate.
         /// </summary>
         public void UpdateWithDelta(float deltaTime)
         {
+            ticksProcessed = 0;
+            if (_managesSession && !HasJoined) return;
+
             _timer += deltaTime;
 
-            // Ensure we are subscribed to network callbacks (idempotent)
-            EnsureNetworkSubscriptions();
-
-            // Apply any buffered server state before processing ticks (batched reconciliation)
             PerformReconciliationIfNeeded();
 
-            // Compute available whole ticks deterministically using floor on double to avoid
-            // round-off errors that can drop one tick in edge cases. Use a small absolute
-            // epsilon large enough to cover float division underflow without affecting
-            // normal fractional behavior.
-            const double EPS = 1e-6; // 1 microsecond
+            // Floor in double with a small epsilon, so float rounding cannot drop a tick.
+            const double EPS = 1e-6;
             int availableTicks = (int)Math.Floor(((double)_timer + EPS) / FIXED_DELTA_TIME);
             int toProcess = Math.Min(availableTicks, MAX_TICKS_PER_FRAME);
-
-            ticksProcessed = 0;
 
 #if UNITY_EDITOR
             UnityEngine.Profiling.Profiler.BeginSample("ClientEntity.SimulationLoop");
@@ -117,53 +141,11 @@ namespace DeterministicRollback.Entities
 
             for (int i = 0; i < toProcess; i++)
             {
-                uint nextTick = CurrentTick + 1; // tick to simulate
-
-                // Capture input (Phase 9: Auto-Move support)
-                Vector2 inputVector;
-                if (UseAutoMove)
-                {
-                    // Deterministic circular motion based on tick (not Time.time)
-                    // Formula: angle = 36 degrees/sec * (tick * dt) = 36 * tick * (1/60) degrees
-                    // Produces circular path: radius=1, angular velocity=36 deg/sec (10 sec/rotation)
-                    float angle = 36f * nextTick * FIXED_DELTA_TIME * Mathf.Deg2Rad;
-                    inputVector = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                }
-                else
-                {
-                    inputVector = InputProvider();
-                }
-
-                var input = new InputPayload
-                {
-                    tick = nextTick,
-                    inputVector = inputVector
-                };
-
-                // Always write input for this tick (even if zero)
-                InputBuffer[nextTick] = input;
-
-                // Build redundant batch (1-3 inputs)
-                int batchSize = (int)Math.Min(3, (float)nextTick);
-                _batchContainer.count = batchSize;
-                if (batchSize >= 1) _batchContainer.i0 = InputBuffer[nextTick];
-                if (batchSize >= 2) _batchContainer.i1 = InputBuffer[nextTick - 1];
-                if (batchSize >= 3) _batchContainer.i2 = InputBuffer[nextTick - 2];
-
-                // Send batch (copied by value into list - zero allocations here)
-                FakeNetworkPipe.SendInput(_batchContainer, latencyMs, lossChance);
-
-                // Retrieve previous state (tick 0 for first simulation)
-                StatePayload prev = StateBuffer[nextTick - 1];
-
-                // Integrate - deterministic, pure function
-                SimulationMath.Integrate(ref prev, ref input);
-
-                // Store post-integration state
-                StateBuffer[nextTick] = prev;
-
-                // Advance
-                CurrentTick = nextTick;
+                uint tick = CurrentTick + 1;
+                InputBuffer[tick] = new InputPayload { tick = tick, inputVector = SampleInput(tick) };
+                SendRecentInputs(tick);
+                SimulateTick(tick);
+                CurrentTick = tick;
                 ticksProcessed++;
             }
 
@@ -171,12 +153,8 @@ namespace DeterministicRollback.Entities
             UnityEngine.Profiling.Profiler.EndSample();
 #endif
 
-            // Subtract the total processed time in one operation to avoid cumulative float
-            // subtract-rounding artifacts and preserve residual accumulator precisely.
+            // Subtract once to avoid accumulating rounding error, and snap tiny residuals to zero.
             _timer -= toProcess * FIXED_DELTA_TIME;
-
-            // If residual is extremely close to zero (due to float rounding), snap to zero so
-            // the next floor calculation does not undercount by one tick.
             if (_timer < (float)EPS) _timer = 0f;
 
             if (availableTicks > MAX_TICKS_PER_FRAME)
@@ -185,13 +163,63 @@ namespace DeterministicRollback.Entities
             }
         }
 
+        private Vector2 SampleInput(uint tick)
+        {
+            if (!UseAutoMove) return InputProvider();
+
+            // 36 degrees per second: one full turn every 10 seconds.
+            float angle = 36f * tick * FIXED_DELTA_TIME * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+        }
+
         /// <summary>
-        /// Helper to access a stored state for assertions in tests.
-        /// Returns default StatePayload if not present.
+        /// Send this tick's input plus up to two previous ones, so a single lost packet costs nothing.
+        /// There are fewer to repeat just after spawning, joining or skipping ahead.
         /// </summary>
+        private void SendRecentInputs(uint tick)
+        {
+            var batch = new InputBatch { i0 = InputBuffer[tick], count = 1 };
+            if (tick >= 2 && InputBuffer.Contains(tick - 1))
+            {
+                batch.i1 = InputBuffer[tick - 1];
+                batch.count = 2;
+
+                if (tick >= 3 && InputBuffer.Contains(tick - 2))
+                {
+                    batch.i2 = InputBuffer[tick - 2];
+                    batch.count = 3;
+                }
+            }
+
+            FakeNetworkPipe.SendInput(batch);
+        }
+
         /// <summary>
-        /// Retrieve recorded post-integration StatePayload for a given tick.
-        /// Returns default(StatePayload) if history does not contain that tick.
+        /// Compute the state for <paramref name="tick"/> from the state before it and the recorded input.
+        /// </summary>
+        private void SimulateTick(uint tick)
+        {
+            InputPayload input = GetInputForReplay(tick);
+            StatePayload state = StateBuffer[tick - 1];
+            SimulationMath.Integrate(ref state, ref input);
+            StateBuffer[tick] = state;
+        }
+
+        private InputPayload GetInputForReplay(uint tick)
+        {
+            if (InputBuffer.Contains(tick)) return InputBuffer[tick];
+
+            // No local record: repeat the last input the server confirmed, or none.
+            var input = new InputPayload { tick = tick, inputVector = Vector2.zero };
+            if (lastServerConfirmedInputTick != 0 && InputBuffer.Contains(lastServerConfirmedInputTick))
+            {
+                input.inputVector = InputBuffer[lastServerConfirmedInputTick].inputVector;
+            }
+            return input;
+        }
+
+        /// <summary>
+        /// State recorded for a tick, or default(StatePayload) if history does not contain it.
         /// </summary>
         public StatePayload GetState(uint tick)
         {
@@ -199,221 +227,166 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
-        /// Expose the internal accumulator timer for interpolation calculations and tests.
-        /// Read-only in normal operation; use <see cref="DebugSetTimer(float)"/> in tests to set directly.
+        /// Time accumulated towards the next tick, used for render interpolation.
         /// </summary>
         public float Timer => _timer;
 
-        /// <summary>
-        /// Test helper: set the internal accumulator timer for deterministic test scenarios.
-        /// Only intended for use in EditMode tests.
-        /// </summary>
+        /// <summary>Test helper: set the accumulator directly.</summary>
         public void DebugSetTimer(float t)
         {
             _timer = t;
         }
 
-        /// <summary>
-        /// Test helper: set the currentTick for deterministic tests.
-        /// </summary>
+        /// <summary>Test helper: set the current tick directly.</summary>
         public void DebugSetCurrentTick(uint tick)
         {
             CurrentTick = tick;
         }
 
-        // Handshake support (Phase 5)
-        public uint lastServerConfirmedInputTick { get; private set; } = 0;
-        public const uint INPUT_BUFFER_HEADROOM = 2;
-
-        // Reconciliation configuration (Phase 6)
-        public const uint BUFFER_SIZE = 4096u;
-        public const uint MAX_RESIM_STEPS = 300u;
-        public const float RECONCILIATION_TOLERANCE = 0.01f;
-        public const float CATASTROPHIC_DESYNC_THRESHOLD = 0.75f;
-
-        // Buffer to hold latest server state for batched reconciliation
-        private StatePayload? _latestServerState = null;
-        public event Action OnReconciliationPerformed;
-
-        /// <summary>
-        /// Initialize subscriptions for networking callbacks.
-        /// Safe to call multiple times; re-subscribes idempotently.
-        /// </summary>
-        private void EnsureNetworkSubscriptions()
+        private void Unsubscribe()
         {
-            // Subscribe once using idempotent lambdas
-            FakeNetworkPipe.OnStateReceived -= _OnStateReceived;
-            FakeNetworkPipe.OnStateReceived += _OnStateReceived;
+            FakeNetworkPipe.OnStateReceived -= OnStateReceived;
+            FakeNetworkPipe.OnWelcomeReceived -= OnWelcomeReceived;
         }
 
-        private void _OnStateReceived(StatePayload state)
+        private void OnStateReceived(StatePayload state)
         {
-            // Buffer only the newest state (batching)
             if (!_latestServerState.HasValue || state.tick > _latestServerState.Value.tick)
             {
                 _latestServerState = state;
             }
         }
 
-        /// <summary>
-        /// Handle a WelcomePacket from the server and synchronize the client's timeline.
-        /// oneWayMs: configured one-way latency in milliseconds (UI slider value).
-        /// </summary>
-        public void HandleWelcomePacket(WelcomePacket welcome, float oneWayMs)
+        private void OnWelcomeReceived(WelcomePacket welcome)
         {
-            EnsureNetworkSubscriptions();
+            if (!_awaitingWelcome) return;
+            _awaitingWelcome = false;
+            HandleWelcomePacket(welcome, FakeNetworkPipe.ConfiguredLatencyMs);
+        }
 
-            // RTT ticks calculation: ceil( (oneWayMs * 2) / tickMs ), minimum 3 ticks.
-            // Use double precision and subtract a tiny epsilon before Ceiling to avoid
-            // floating-point rounding causing exact multiples to round up.
-            double rttMs = oneWayMs * 2.0;
-            double tickMs = 1000.0 / 60.0;
-            uint rttTicks = (uint)Math.Ceiling(rttMs / tickMs - 1e-9);
-            if (rttTicks < 3u) rttTicks = 3u;
-
-            uint clientStartTick = welcome.startTick + rttTicks + INPUT_BUFFER_HEADROOM;
-
-            // Warp server state into client's timeline at clientStartTick - 1
-            var warped = welcome.startState;
-            warped.tick = clientStartTick - 1;
-            StateBuffer[clientStartTick - 1] = warped;
-
-            // Sync confirmed input tick
-            lastServerConfirmedInputTick = welcome.startState.confirmedInputTick;
-
-            // Set current tick to the clientStartTick (last simulated tick)
-            CurrentTick = clientStartTick;
+        private void RequestWelcome()
+        {
+            if (!_managesSession || _awaitingWelcome) return;
+            _awaitingWelcome = true;
+            FakeNetworkPipe.SendJoinRequest();
         }
 
         /// <summary>
-        /// Perform reconciliation using the latest buffered server state if present.
-        /// Should be invoked once per UpdateWithDelta call before simulating new ticks.
+        /// Place the client far enough ahead of the server that its inputs arrive before they are needed.
+        /// </summary>
+        /// <param name="welcome">Server tick and state when the welcome was sent.</param>
+        /// <param name="oneWayMs">One-way latency in milliseconds.</param>
+        public void HandleWelcomePacket(WelcomePacket welcome, float oneWayMs)
+        {
+            // ceil(RTT / tick length), at least 3. The epsilon stops exact multiples rounding up.
+            const double TickMs = 1000.0 / 60.0;
+            uint rttTicks = Math.Max(3u, (uint)Math.Ceiling(oneWayMs * 2.0 / TickMs - 1e-9));
+            uint clientStartTick = welcome.startTick + rttTicks + INPUT_BUFFER_HEADROOM;
+
+            _starvedStates = 0;
+
+            // When rejoining, never move backwards: the client is already far enough ahead.
+            if (HasJoined && clientStartTick <= CurrentTick) return;
+
+            // Start from the server's state as the best guess; reconciliation corrects it once the server
+            // reaches these ticks. Two entries, because rendering interpolates between two states.
+            StatePayload state = welcome.startState;
+            state.tick = clientStartTick - 1;
+            StateBuffer[clientStartTick - 1] = state;
+            state.tick = clientStartTick;
+            StateBuffer[clientStartTick] = state;
+
+            lastServerConfirmedInputTick = welcome.startState.confirmedInputTick;
+            CurrentTick = clientStartTick;
+            _sessionStartTick = clientStartTick;
+            _timer = 0f;
+            HasJoined = true;
+        }
+
+        /// <summary>
+        /// Reconcile with the newest server state, if one arrived since the last call.
         /// </summary>
         private void PerformReconciliationIfNeeded()
         {
             if (!_latestServerState.HasValue) return;
 
-            var serverState = _latestServerState.Value;
-            _latestServerState = null; // consume
+            StatePayload serverState = _latestServerState.Value;
+            _latestServerState = null;
 
-            // Guard: ensure we have reasonable history
-            if (CurrentTick == 0)
-            {
-                // No local history yet; accept the authoritative server state as the starting point
-                // Write authoritative state into StateBuffer and set CurrentTick to serverTick
-                StateBuffer[serverState.tick] = serverState;
-                CurrentTick = serverState.tick; // last simulated tick is now the authoritative tick
-                _timer = 0f;
-                lastServerConfirmedInputTick = Math.Max(lastServerConfirmedInputTick, serverState.confirmedInputTick);
-                OnReconciliationPerformed?.Invoke();
-                return;
-            }
+            // States from before this session started have no counterpart in our history.
+            if (HasJoined && serverState.tick < _sessionStartTick) return;
 
-            // Catastrophic desync guard: if server tick is far behind, trigger hard snap
-            uint delta = CurrentTick > serverState.tick ? CurrentTick - serverState.tick : 0u;
-            if (delta > (uint)(BUFFER_SIZE * CATASTROPHIC_DESYNC_THRESHOLD))
-            {
-                // Hard snap / reconnect behaviour: set current tick to server tick + 1
-                StateBuffer[serverState.tick] = serverState;
-                CurrentTick = serverState.tick + 1;
-                // Reset residual timer to avoid immediate backlog
-                _timer = 0f;
-                OnReconciliationPerformed?.Invoke();
-                return;
-            }
-
-            // History guard
-            if (serverState.tick + 1 >= CurrentTick)
-            {
-                // Server state is at or ahead of us; nothing to do
-                lastServerConfirmedInputTick = Math.Max(lastServerConfirmedInputTick, serverState.confirmedInputTick);
-                OnReconciliationPerformed?.Invoke();
-                return;
-            }
-
-            if (!StateBuffer.Contains(serverState.tick))
-            {
-                // Missing history - hard snap
-                StateBuffer[serverState.tick] = serverState;
-                CurrentTick = serverState.tick + 1;
-                _timer = 0f;
-                lastServerConfirmedInputTick = Math.Max(lastServerConfirmedInputTick, serverState.confirmedInputTick);
-                OnReconciliationPerformed?.Invoke();
-                return;
-            }
-
-            // Compare positions to determine if correction required
-            var historyState = StateBuffer[serverState.tick];
-            float error = Vector2.Distance(historyState.position, serverState.position);
-            lastServerConfirmedInputTick = Math.Max(lastServerConfirmedInputTick, serverState.confirmedInputTick);
-
-            if (error <= RECONCILIATION_TOLERANCE)
-            {
-                // No correction needed
-                OnReconciliationPerformed?.Invoke();
-                return;
-            }
-
-            // Spiral guard
-            if (delta > MAX_RESIM_STEPS)
-            {
-                // Hard snap to avoid expensive resimulation
-                StateBuffer[serverState.tick] = serverState;
-                CurrentTick = serverState.tick + 1;
-                _timer = 0f;
-                OnReconciliationPerformed?.Invoke();
-                return;
-            }
-
-            // Perform resimulation from serverState.tick + 1 to CurrentTick - 1
-            StateBuffer[serverState.tick] = serverState;
-
-            // Sanity: verify the write succeeded; if not, attempt rewrite
-            if (!StateBuffer.Contains(serverState.tick) || StateBuffer[serverState.tick].position != serverState.position)
-            {
-                StateBuffer[serverState.tick] = serverState; // retry write
-            }
-
-            for (uint t = serverState.tick + 1; t < CurrentTick; t++)
-            {
-                // Choose input: prefer local history, else fallback to last confirmed or zero
-                InputPayload inputToUse;
-                if (InputBuffer.Contains(t))
-                {
-                    inputToUse = InputBuffer[t];
-                }
-                else if (InputBuffer.Contains(lastServerConfirmedInputTick) && lastServerConfirmedInputTick != 0)
-                {
-                    inputToUse = InputBuffer[lastServerConfirmedInputTick];
-                }
-                else
-                {
-                    inputToUse = new InputPayload { tick = t, inputVector = Vector2.zero };
-                }
-
-                var temp = StateBuffer[t - 1];
-                SimulationMath.Integrate(ref temp, ref inputToUse);
-                StateBuffer[t] = temp;
-            }
-
-            // Final authoritative write: ensure authoritative tick holds server state
-            StateBuffer[serverState.tick] = serverState;
-
-            // Final sanity: ensure authoritative tick matches (defensive fallback)
-            if (!StateBuffer.Contains(serverState.tick) || StateBuffer[serverState.tick].position != serverState.position)
-            {
-                // As a defensive measure, perform a hard snap to authoritative state
-                StateBuffer[serverState.tick] = serverState;
-                CurrentTick = serverState.tick + 1;
-                _timer = 0f;
-                OnReconciliationPerformed?.Invoke();
-                return;
-            }
-
+            Reconcile(serverState);
             OnReconciliationPerformed?.Invoke();
         }
 
-        // Test helper: force inject a server state and run reconciliation immediately
+        private void Reconcile(StatePayload serverState)
+        {
+            lastServerConfirmedInputTick = Math.Max(lastServerConfirmedInputTick, serverState.confirmedInputTick);
+
+            if (CurrentTick == 0)
+            {
+                // Nothing predicted yet: adopt the server's state as the starting point.
+                StateBuffer[serverState.tick] = serverState;
+                CurrentTick = serverState.tick;
+                _timer = 0f;
+                return;
+            }
+
+            if (serverState.tick > CurrentTick)
+            {
+                // The server has overtaken us, so our inputs can only arrive late.
+                RequestWelcome();
+                return;
+            }
+
+            RejoinIfInputsArriveLate(serverState);
+
+            bool hasHistory = StateBuffer.Contains(serverState.tick);
+            if (hasHistory)
+            {
+                float error = Vector2.Distance(StateBuffer[serverState.tick].position, serverState.position);
+                if (error <= RECONCILIATION_TOLERANCE) return;
+            }
+
+            if (!hasHistory || CurrentTick - serverState.tick > MAX_RESIM_STEPS)
+            {
+                HardSnap(serverState);
+                return;
+            }
+
+            // Roll back to the server's state, then replay our inputs up to and including the current tick.
+            StateBuffer[serverState.tick] = serverState;
+            for (uint tick = serverState.tick + 1; tick <= CurrentTick; tick++)
+            {
+                SimulateTick(tick);
+            }
+        }
+
+        /// <summary>
+        /// Too far apart to replay: discard the prediction and continue from the server's state.
+        /// </summary>
+        private void HardSnap(StatePayload serverState)
+        {
+            StateBuffer[serverState.tick] = serverState;
+            CurrentTick = serverState.tick + 1;
+            SimulateTick(CurrentTick);
+            _timer = 0f;
+            RequestWelcome();
+        }
+
+        /// <summary>
+        /// A run of states simulated without our input means we are no longer far enough ahead.
+        /// </summary>
+        private void RejoinIfInputsArriveLate(StatePayload serverState)
+        {
+            if (serverState.tick <= _sessionStartTick) return; // we sent no input for these
+
+            _starvedStates = serverState.confirmedInputTick < serverState.tick ? _starvedStates + 1 : 0;
+            if (_starvedStates >= STARVED_STATES_BEFORE_REJOIN) RequestWelcome();
+        }
+
+        /// <summary>Test helper: deliver a server state and reconcile immediately.</summary>
         public void DebugInjectServerState(StatePayload state)
         {
             _latestServerState = state;

@@ -24,10 +24,6 @@ namespace DeterministicRollback.Entities
 
         public uint lastConfirmedInputTick = 0;
 
-        // Network parameters (configurable from wrapper or tests)
-        public float latencyMs = 0f;
-        public float lossChance = 0f; // 0.0 .. 1.0
-
         void Awake()
         {
             Initialize();
@@ -41,18 +37,36 @@ namespace DeterministicRollback.Entities
             lastConfirmedInputTick = 0;
 
             // Ensure subscription is active for tests that call ProcessPackets immediately
-            FakeNetworkPipe.OnInputBatchReceived -= OnInputBatchReceived;
-            FakeNetworkPipe.OnInputBatchReceived += OnInputBatchReceived;
+            Subscribe();
         }
 
         void OnEnable()
         {
-            FakeNetworkPipe.OnInputBatchReceived += OnInputBatchReceived;
+            Subscribe();
         }
 
         void OnDisable()
         {
+            Unsubscribe();
+        }
+
+        // Unsubscribes first: Awake and OnEnable both call this, and a second handler would outlive OnDisable.
+        private void Subscribe()
+        {
+            Unsubscribe();
+            FakeNetworkPipe.OnInputBatchReceived += OnInputBatchReceived;
+            FakeNetworkPipe.OnJoinRequested += OnJoinRequested;
+        }
+
+        private void Unsubscribe()
+        {
             FakeNetworkPipe.OnInputBatchReceived -= OnInputBatchReceived;
+            FakeNetworkPipe.OnJoinRequested -= OnJoinRequested;
+        }
+
+        private void OnJoinRequested(JoinRequest request)
+        {
+            FakeNetworkPipe.SendWelcome(GenerateWelcomePacket());
         }
 
         private void OnInputBatchReceived(InputBatch batch)
@@ -118,7 +132,7 @@ namespace DeterministicRollback.Entities
                 CurrentState = prev;
 
                 // Send state (unreliable)
-                FakeNetworkPipe.SendState(CurrentState, latencyMs, lossChance);
+                FakeNetworkPipe.SendState(CurrentState);
 
                 // Advance
                 ServerTick++;

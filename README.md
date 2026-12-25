@@ -2,7 +2,7 @@
 
 **A reference implementation of Client-Side Prediction and Server Reconciliation for low-latency multiplayer games.**
 
-[![Tests](https://img.shields.io/badge/tests-74%2F74%20passing-brightgreen)](Assets/Tests/)
+[![Tests](https://img.shields.io/badge/tests-83%2F83%20passing-brightgreen)](Assets/Tests/)
 [![Unity](https://img.shields.io/badge/Unity-6000.3.2f1-blue)](https://unity.com/)
 [![Zero-GC](https://img.shields.io/badge/GC-0%20bytes-success)](#performance-profile)
 
@@ -430,8 +430,8 @@ struct FixedPoint { int value; } // 16.16 fixed-point
 │       ├── SimulationUI.cs            # Runtime controls (latency/loss/auto-move)
 │       └── GCVerificationUI.cs        # Real-time GC status display
 ├── /Tests
-│   ├── /Editor                        # 57 EditMode tests
-│   └── /PlayMode                      # 17 PlayMode tests
+│   ├── /Editor                        # 65 EditMode tests
+│   └── /PlayMode                      # 18 PlayMode tests
 └── /Scenes
     └── MainScene.unity                # Demo scene
 ```
@@ -440,23 +440,31 @@ struct FixedPoint { int value; } // 16.16 fixed-point
 
 ## 🧪 Testing
 
-**Test Coverage:** 74/74 tests passing (100%)
+**Test Coverage:** 83/83 tests passing (100%)
 
 **Categories:**
-- **Phase 1:** Core data structures (11 tests)
-- **Phase 2:** Network simulation (11 tests)
-- **Phase 3:** Client core (6 tests)
-- **Phase 4:** Server logic (9 tests)
-- **Phase 5:** Handshake protocol (9 tests)
-- **Phase 6:** Reconciliation (5 tests)
-- **Phase 7:** Interpolation (9 tests)
-- **Phase 8:** Visual debugging (8 tests)
-- **Phase 9:** UI controls (6 tests)
+- **Phase 1:** Core data structures (11 tests: 9 positive + 2 negative)
+- **Phase 2:** Network simulation (11 tests: 5 EditMode + 6 PlayMode)
+- **Phase 3:** Client core (6 tests: 4 positive + 2 negative)
+- **Phase 4:** Server logic (9 tests: 5 positive + 4 negative)
+- **Phase 5:** Handshake protocol (9 tests: 7 positive + 2 negative)
+- **Phase 6:** Reconciliation (5 tests: 3 positive + 2 negative)
+- **Phase 7:** Interpolation (9 tests: 3 EditMode + 5 negative EditMode + 1 PlayMode)
+- **Phase 8:** Visual debugging (8 tests: 3 positive + 5 negative)
+- **Phase 9:** UI controls (6 tests: 2 positive + 4 negative PlayMode)
+- **Phase 10:** GC verification (5 tests: 2 positive + 3 negative PlayMode)
 
-**Run tests:**
+**Run without Unity** (needs the .NET 10 SDK):
+```
+dotnet test HeadlessTests
+```
+Compiles the real simulation source against a small `UnityEngine` stand-in, then runs most EditMode tests plus
+end-to-end client/server tests with seeded packet loss. CI runs this on every push.
+
+**Run in Unity:**
 ```
 Unity Test Runner → PlayMode + EditMode
-All 74 tests should pass in < 5 seconds
+All 83 tests should pass in < 5 seconds
 ```
 
 ---

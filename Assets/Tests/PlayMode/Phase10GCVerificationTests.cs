@@ -1,10 +1,10 @@
-using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 using DeterministicRollback.Core;
 using DeterministicRollback.Entities;
 using DeterministicRollback.Networking;
+using UnityEngine.TestTools.Constraints;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace DeterministicRollback.Tests.PlayMode
 {
@@ -48,68 +48,32 @@ namespace DeterministicRollback.Tests.PlayMode
         }
 
         /// <summary>
-        /// STRESS TEST: Verify zero allocations under 300 ticks with 50% packet loss.
-        /// This validates the hot paths remain allocation-free during heavy resimulation.
+        /// Simulate 300 ticks with 50% packet loss and assert that no managed memory is allocated.
+        /// Latency is zero so that packets are delivered, and corrections replayed, within the measured block.
         /// </summary>
-        [UnityTest]
-        public IEnumerator StressTest_300Ticks_50PercentLoss_ZeroAllocations()
+        [Test]
+        public void StressTest_300Ticks_50PercentLoss_ZeroAllocations()
         {
-            // Baseline memory before stress test
-            long memoryBefore = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+            FakeNetworkPipe.Instance.LatencyMs = 0f;
+            _client.InputProvider = () => new Vector2(Random.Range(-1f, 1f), Random.Range(-1f, 1f));
 
-            const int TARGET_TICKS = 300;
-            int ticksSimulated = 0;
+            int corrections = 0;
+            _client.OnReconciliationPerformed += () => corrections++;
 
-            // Setup random input provider
-            _client.InputProvider = () => new Vector2(
-                Random.Range(-1f, 1f),
-                Random.Range(-1f, 1f)
-            );
+            SimulateTicks(60); // warm up
 
-            // Run stress test: 300 ticks at 60Hz (5 seconds real-time equivalent)
-            float dt = 1f / 60f;
-            while (ticksSimulated < TARGET_TICKS)
+            Assert.That(() => SimulateTicks(300), Is.Not.AllocatingGCMemory());
+            Assert.Greater(corrections, 0, "server states should have reached the client");
+        }
+
+        private void SimulateTicks(int count)
+        {
+            for (int i = 0; i < count; i++)
             {
-                // Update both entities
-                _client.UpdateWithDelta(dt);
-                _server.UpdateWithDelta(dt);
-
-                // Process network packets (with 50% loss simulation)
+                _client.UpdateWithDelta(ClientEntity.FIXED_DELTA_TIME);
                 FakeNetworkPipe.ProcessPackets();
-
-                ticksSimulated++;
-
-                // Yield every 30 ticks to avoid test timeout
-                if (ticksSimulated % 30 == 0)
-                {
-                    yield return null;
-                }
+                _server.UpdateWithDelta(ServerEntity.FIXED_DELTA_TIME);
             }
-
-            // Final network flush
-            yield return null;
-
-            // Measure memory after stress test
-            long memoryAfter = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-            long allocations = memoryAfter - memoryBefore;
-
-            // VERIFICATION: Zero allocations in hot paths
-            // NOTE: Some allocations may occur from Unity framework (test harness, coroutines)
-            // The key is that SimulationMath.Integrate, ClientEntity.SimulationLoop,
-            // ServerEntity.SimulationLoop, and FakeNetworkPipe.ProcessPackets show 0B
-            // in Unity Profiler's GC.Alloc column.
-            
-            Debug.Log($"[GC Verification] 300 ticks @ 50% loss: {allocations} bytes allocated");
-            Debug.Log($"[GC Verification] Check Unity Profiler (Window → Analysis → Profiler)");
-            Debug.Log($"[GC Verification] Verify these methods show 0B in GC.Alloc column:");
-            Debug.Log($"  - SimulationMath.Integrate");
-            Debug.Log($"  - ClientEntity.SimulationLoop");
-            Debug.Log($"  - ServerEntity.SimulationLoop");
-            Debug.Log($"  - FakeNetworkPipe.ProcessPackets");
-
-            // This test passes as long as it completes without exceptions
-            // The actual GC verification must be done manually in Unity Profiler
-            Assert.Pass($"Stress test completed: {TARGET_TICKS} ticks simulated");
         }
 
         /// <summary>
