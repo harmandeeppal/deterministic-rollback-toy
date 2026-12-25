@@ -1,6 +1,7 @@
 name: Unity Tests
 
-# Runs the EditMode and PlayMode suites in Unity on GitHub's machines, then builds the browser demo.
+# Runs the EditMode and PlayMode suites in Unity on GitHub's machines, then builds the browser demo
+# and, on main, publishes it to GitHub Pages.
 # Skipped until the repository variable UNITY_CI is "true". Setup: Docs/unity-ci-setup.md
 
 on:
@@ -100,3 +101,25 @@ jobs:
           name: browser-demo
           path: build/WebGL
           if-no-files-found: error
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: build/WebGL/rollback-demo
+
+  publish:
+    name: Publish browser demo
+    needs: web-build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write # proves to GitHub Pages which workflow is publishing
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

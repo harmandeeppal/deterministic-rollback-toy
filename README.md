@@ -6,6 +6,8 @@
 [![Unity tests](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/unity-tests.yml/badge.svg?branch=main)](https://github.com/harmandeeppal/deterministic-rollback-toy/actions/workflows/unity-tests.yml)
 [![Unity](https://img.shields.io/badge/Unity-6000.3.2f1-blue)](https://unity.com/)
 
+**[Play the demo in your browser](https://harmandeeppal.github.io/deterministic-rollback-toy/)** (best on a computer, about 10 MB)
+
 ![The demo: forced desyncs and 30% packet loss, each corrected by a rollback](Docs/images/rollback-demo.gif)
 
 ## What it shows
@@ -24,7 +26,8 @@ The network is simulated in-process, with adjustable latency and packet loss.
 
 ## Run the demo
 
-Open the project in Unity 6000.3.2f1, open `Assets/Scenes/MainScene.unity` and press Play.
+[Play it in your browser](https://harmandeeppal.github.io/deterministic-rollback-toy/), or open the project in Unity 6000.3.2f1,
+open `Assets/Scenes/MainScene.unity` and press Play.
 
 - **Red** is the server's truth, **green** is the client's prediction, **blue** is what the player would see.
 - Drag the latency and packet loss sliders, or turn off Auto-Move and steer with WASD.
