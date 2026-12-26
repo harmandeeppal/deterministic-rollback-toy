@@ -28,10 +28,12 @@
     <Compile Include="../../Assets/Scripts/Networking/*.cs" LinkBase="Networking" />
     <Compile Include="../../Assets/Scripts/Entities/*.cs" LinkBase="Entities" />
     <Compile Include="../../Assets/Scripts/DebugTools/PredictionErrorHistory.cs" LinkBase="DebugTools" />
+    <Compile Include="../../Assets/Scripts/DebugTools/GuiScale.cs" LinkBase="DebugTools" />
     <!-- Every EditMode test also runs here, except those that need UNITY_EDITOR. -->
     <Compile Include="../../Assets/Tests/Editor/*.cs" LinkBase="EditMode" />
     <!-- PlayMode tests that never wait for a frame. -->
     <Compile Include="../../Assets/Tests/PlayMode/DemoControlsTests.cs" LinkBase="PlayMode" />
+    <Compile Include="../../Assets/Tests/PlayMode/GuiScaleTests.cs" LinkBase="PlayMode" />
   </ItemGroup>
 
 </Project>

@@ -42,6 +42,7 @@ namespace DeterministicRollback.DebugTools
         {
             if (_network == null) return; // not configured yet
             InitializeStyles();
+            GuiScale.Apply();
 
             GUILayout.BeginArea(new Rect(10, 10, 360, 440));
             GUILayout.Label("=== SIMULATION CONTROLS ===", _labelStyle);
