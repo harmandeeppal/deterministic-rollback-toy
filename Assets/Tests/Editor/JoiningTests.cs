@@ -73,7 +73,7 @@ namespace DeterministicRollback.Tests.Editor
             var client = new ClientEntity(connection);
             client.Connect();
 
-            connection.LocalTime = 10.19f;
+            Wait(client, connection, 0.19f);
             connection.Answer(request: 0, serverTick: 200);
 
             Assert.AreEqual(214u, client.CurrentTick); // 190 ms is 12 ticks, plus 2 spare
@@ -86,18 +86,14 @@ namespace DeterministicRollback.Tests.Editor
             var client = new ClientEntity(connection);
             client.Connect();
 
-            connection.LocalTime = ClientSession.RetrySeconds * 0.9f;
-            client.UpdateWithDelta(Dt);
+            Wait(client, connection, ClientSession.RetrySeconds * 0.9f);
             Assert.AreEqual(1, connection.Requests.Count, "too soon to ask again");
 
-            connection.LocalTime = ClientSession.RetrySeconds;
-            client.UpdateWithDelta(Dt);
-            client.UpdateWithDelta(Dt);
+            Wait(client, connection, ClientSession.RetrySeconds * 0.2f);
             Assert.AreEqual(2, connection.Requests.Count);
 
             connection.Answer(request: 1, serverTick: 200);
-            connection.LocalTime = 10f;
-            client.UpdateWithDelta(Dt);
+            Wait(client, connection, 5f);
             Assert.IsTrue(client.HasJoined);
             Assert.AreEqual(2, connection.Requests.Count, "no need to ask once welcomed");
         }
@@ -108,10 +104,9 @@ namespace DeterministicRollback.Tests.Editor
             var connection = new ManualConnection();
             var client = new ClientEntity(connection);
             client.Connect();
-            connection.LocalTime = 0.5f;
-            client.UpdateWithDelta(Dt);
 
-            connection.LocalTime = 0.59f;
+            Wait(client, connection, 0.59f);
+            Assert.AreEqual(2, connection.Requests.Count);
             connection.Answer(request: 0, serverTick: 200);
             Assert.AreEqual(238u, client.CurrentTick, "590 ms is 36 ticks, plus 2 spare");
 
@@ -120,7 +115,7 @@ namespace DeterministicRollback.Tests.Editor
         }
 
         [Test]
-        public void AnswerDelayedByAFreeze_IsIgnoredAndAskedForAgain()
+        public void ClockJump_IsNotCountedAsLatency()
         {
             var connection = new ManualConnection();
             var client = new ClientEntity(connection);
@@ -128,12 +123,8 @@ namespace DeterministicRollback.Tests.Editor
 
             connection.LocalTime = 60f;
             connection.Answer(request: 0, serverTick: 200);
-            Assert.IsFalse(client.HasJoined);
 
-            client.UpdateWithDelta(Dt);
-            connection.LocalTime = 60.09f;
-            connection.Answer(request: 1, serverTick: 300);
-            Assert.AreEqual(308u, client.CurrentTick); // 90 ms is 6 ticks, plus 2 spare
+            Assert.AreEqual(208u, client.CurrentTick); // counted as one 100 ms frame: 6 ticks, plus 2 spare
         }
 
         [Test]
@@ -165,6 +156,17 @@ namespace DeterministicRollback.Tests.Editor
 
             Assert.AreEqual(server.CurrentState.tick, client.CurrentTick);
             Assert.AreEqual(1f, client.GetState(client.CurrentTick).position.x);
+        }
+
+        /// <summary>Let time pass in steps shorter than a frame.</summary>
+        private static void Wait(ClientEntity client, ManualConnection connection, float seconds)
+        {
+            const int Steps = 100;
+            for (int i = 0; i < Steps; i++)
+            {
+                connection.LocalTime += seconds / Steps;
+                client.UpdateWithDelta(0f);
+            }
         }
 
         private static WelcomePacket Welcome(uint tick, float x)

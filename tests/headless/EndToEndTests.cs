@@ -88,6 +88,21 @@ namespace DeterministicRollback.HeadlessTests
             Assert.Greater(_client.CurrentTick, _server.ServerTick);
         }
 
+        [TestCase(0.5f)]
+        [TestCase(2.3f)] // what a browser does while the page loads
+        [TestCase(60f)]
+        public void ClockJumpWhileJoining_DoesNotStartTheClientFarAhead(float seconds)
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            Time.unscaledTime += seconds;
+            Run(5 * Second);
+
+            Assert.Less(_client.CurrentTick - _server.ServerTick, 15u);
+            Run(5 * Second);
+            Assert.AreEqual(5 * Second, _serverTicksWithInput);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void LostHandshakePacket_IsRetried(bool loseTheRequest)
