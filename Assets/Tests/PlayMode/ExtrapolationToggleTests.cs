@@ -24,10 +24,10 @@ namespace DeterministicRollback.Tests.PlayMode
         {
             var client = new ClientEntity(_network);
 
-            // Only have renderTick state
+            // Only have the current state
             var s0 = new DeterministicRollback.Core.StatePayload { tick = 2u, position = new Vector2(0f, 0f), velocity = new Vector2(1f, 0f), confirmedInputTick = 0 };
             client.StateBuffer[2] = s0;
-            client.DebugSetCurrentTick(3);
+            client.DebugSetCurrentTick(2);
             client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
 
             // Setup InterpolatedEntity on a GameObject
@@ -35,9 +35,9 @@ namespace DeterministicRollback.Tests.PlayMode
             var interp = go.AddComponent<InterpolatedEntity>();
             interp.DebugSetClient(client);
 
-            // With extrapolation enabled, LateUpdate should move the object forward
+            // With extrapolation enabled, Render should move the object forward
             interp.OnExtrapolationToggleChanged(true);
-            interp.LateUpdate();
+            interp.Render(SimulationMath.FixedDeltaTime);
             float withExtrap = interp.transform.position.x;
             Assert.Greater(withExtrap, 0f, "Position should move when extrapolation is enabled");
 
@@ -45,7 +45,7 @@ namespace DeterministicRollback.Tests.PlayMode
             interp.OnExtrapolationToggleChanged(false);
             interp.transform.position = Vector3.zero;
             client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
-            interp.LateUpdate();
+            interp.Render(SimulationMath.FixedDeltaTime);
 
             Assert.AreEqual(0f, interp.transform.position.x, 0.0001f, "Position should snap to available state when extrapolation is disabled");
 

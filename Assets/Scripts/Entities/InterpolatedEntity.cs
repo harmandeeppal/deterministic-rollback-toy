@@ -5,16 +5,23 @@ namespace DeterministicRollback.Entities
 {
     /// <summary>
     /// Render interpolation MonoBehaviour (Blue Cube).
-    /// Interpolates between two completed states using the client's accumulator timer.
-    /// Designed to be zero-GC in LateUpdate (no allocations).
+    /// Draws between the client's last two ticks, and glides through corrections instead of jumping.
+    /// Only the drawing is smoothed: the simulation is always corrected at once.
     /// </summary>
     public class InterpolatedEntity : MonoBehaviour
     {
+        /// <summary>How fast a correction is absorbed: 95% within 0.2 seconds.</summary>
+        private const float CorrectionSpeed = 15f;
+
         [Tooltip("Reference to the ClientEntityBehaviour that owns the simulation client.")]
         public ClientEntityBehaviour clientBehaviour;
 
         // Allows tests to inject a ClientEntity directly (non-serialized)
         private ClientEntity _testClient;
+
+        private bool _hasRendered;
+        private Vector2 _seenCorrection;
+        private Vector2 _offset; // where we draw, relative to the corrected position
 
         // One-time warning flag for buffer misses
         private bool _loggedBufferMiss;
@@ -44,40 +51,52 @@ namespace DeterministicRollback.Entities
 
         private ClientEntity Client => _testClient ?? clientBehaviour?.Client;
 
-        // Made public for deterministic unit testing (call directly from tests)
-        public void LateUpdate()
+        void LateUpdate()
+        {
+            Render(Time.deltaTime);
+        }
+
+        /// <summary>
+        /// Place this object for the current frame. Hot path: must not allocate.
+        /// </summary>
+        /// <param name="deltaTime">Seconds since the last frame, for smoothing corrections.</param>
+        public void Render(float deltaTime)
         {
             var client = Client;
-            if (client == null) return;
+            if (client == null || client.CurrentTick == 0) return; // needs two states to draw between
 
-            if (client.CurrentTick <= 1)
+            SmoothCorrections(client, deltaTime);
+
+            if (client.TryGetInterpolatedPosition(out Vector2 position))
             {
-                // Need at least two completed ticks to interpolate
+                MoveTo(position);
                 return;
             }
 
-            uint renderTick = client.CurrentTick - 1; // last fully completed tick
-
-            // Buffer guard: require both ticks to exist
-            if (!client.StateBuffer.Contains(renderTick) || !client.StateBuffer.Contains(renderTick - 1))
+            PlaceWithoutHistory(client, client.CurrentTick);
+            if (!_loggedBufferMiss)
             {
-                PlaceWithoutHistory(client, renderTick);
+                Debug.LogWarning($"Interpolation buffer miss at tick {client.CurrentTick}. Using extrapolation fallback.");
+                _loggedBufferMiss = true;
+            }
+        }
 
-                if (!_loggedBufferMiss)
-                {
-                    Debug.LogWarning($"Interpolation buffer miss at tick {renderTick}. Using extrapolation fallback.");
-                    _loggedBufferMiss = true;
-                }
-                return;
+        /// <summary>
+        /// Start each correction from where this object already was, then close the gap at the same speed at any
+        /// frame rate.
+        /// </summary>
+        private void SmoothCorrections(ClientEntity client, float deltaTime)
+        {
+            if (!_hasRendered)
+            {
+                // Nothing has been shown yet, so there is no jump to hide.
+                _hasRendered = true;
+                _seenCorrection = client.TotalCorrection;
             }
 
-            var prev = client.StateBuffer[renderTick - 1];
-            var curr = client.StateBuffer[renderTick];
-
-            float alpha = Mathf.Clamp01(client.Timer / SimulationMath.FixedDeltaTime);
-
-            Vector2 renderPos = Vector2.Lerp(prev.position, curr.position, alpha);
-            MoveTo(renderPos);
+            _offset *= Mathf.Exp(-CorrectionSpeed * deltaTime);
+            _offset -= client.TotalCorrection - _seenCorrection;
+            _seenCorrection = client.TotalCorrection;
         }
 
         /// <summary>
@@ -95,6 +114,7 @@ namespace DeterministicRollback.Entities
 
         private void MoveTo(Vector2 position)
         {
+            position += _offset;
             transform.position = new Vector3(position.x, 0f, position.y);
         }
     }

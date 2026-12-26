@@ -39,6 +39,7 @@ namespace UnityEngine
         public const float Deg2Rad = MathF.PI / 180f;
         public static float Cos(float f) => MathF.Cos(f);
         public static float Sin(float f) => MathF.Sin(f);
+        public static float Exp(float power) => MathF.Exp(power);
         public static float Clamp(float v, float min, float max) => Math.Clamp(v, min, max);
         public static float Clamp01(float v) => Math.Clamp(v, 0f, 1f);
     }
@@ -91,6 +92,7 @@ namespace UnityEngine
 
     public class MonoBehaviour : Object
     {
+        public GameObject gameObject { get; internal set; }
         public Transform transform { get; } = new Transform();
     }
 
@@ -104,7 +106,7 @@ namespace UnityEngine
 
         public T AddComponent<T>() where T : MonoBehaviour, new()
         {
-            var component = new T();
+            var component = new T { gameObject = this };
             _components.Add(component);
             Send(component, "Awake");
             Send(component, "OnEnable");
