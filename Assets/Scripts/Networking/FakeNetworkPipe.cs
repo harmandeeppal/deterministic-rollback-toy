@@ -36,11 +36,9 @@ namespace DeterministicRollback.Networking
             set => _packetLossChance = Mathf.Clamp(value, 0f, 1f);
         }
 
-        // Unreliable channels: input and state
+        // Every channel is unreliable. Senders cope with loss by repeating themselves.
         private readonly List<Packet<InputBatch>> _inputList = new List<Packet<InputBatch>>(1024);
         private readonly List<Packet<StatePayload>> _stateList = new List<Packet<StatePayload>>(1024);
-
-        // Handshake channels: delayed like everything else, but never dropped (a real client would retry)
         private readonly List<Packet<JoinRequest>> _joinList = new List<Packet<JoinRequest>>(4);
         private readonly List<Packet<WelcomePacket>> _welcomeList = new List<Packet<WelcomePacket>>(4);
 
@@ -58,6 +56,8 @@ namespace DeterministicRollback.Networking
         /// <returns>Time.unscaledTime in PlayMode (production), Time.realtimeSinceStartup in EditMode (tests)</returns>
         private static float GetCurrentTime() => Application.isPlaying ? Time.unscaledTime : Time.realtimeSinceStartup;
 
+        public float LocalTime => GetCurrentTime();
+
         /// <summary>Send an input batch under the configured latency and loss.</summary>
         public void SendInput(InputBatch batch) => SendInput(batch, _latencyMs, _packetLossChance);
 
@@ -65,64 +65,25 @@ namespace DeterministicRollback.Networking
         public void SendState(StatePayload state) => SendState(state, _latencyMs, _packetLossChance);
 
         /// <summary>Ask the server for a welcome packet.</summary>
-        public void SendJoinRequest()
-        {
-            _joinList.Add(new Packet<JoinRequest> { deliveryTime = GetCurrentTime() + _latencyMs / 1000f });
-        }
+        public void SendJoinRequest(JoinRequest request) => Send(_joinList, request, _latencyMs, _packetLossChance);
 
         /// <summary>Answer a join request.</summary>
-        public void SendWelcome(WelcomePacket welcome)
+        public void SendWelcome(WelcomePacket welcome) => Send(_welcomeList, welcome, _latencyMs, _packetLossChance);
+
+        /// <summary>Send an input batch with its own latency and loss.</summary>
+        public void SendInput(InputBatch batch, float latencyMs, float lossChance) =>
+            Send(_inputList, batch, latencyMs, lossChance);
+
+        /// <summary>Send a state with its own latency and loss.</summary>
+        public void SendState(StatePayload state, float latencyMs, float lossChance) =>
+            Send(_stateList, state, latencyMs, lossChance);
+
+        /// <summary>Queue a copy of the payload for later delivery, unless it is lost.</summary>
+        private static void Send<T>(List<Packet<T>> channel, T payload, float latencyMs, float lossChance) where T : struct
         {
-            _welcomeList.Add(new Packet<WelcomePacket>
-            {
-                payload = welcome,
-                deliveryTime = GetCurrentTime() + _latencyMs / 1000f
-            });
-        }
+            if (UnityEngine.Random.value < lossChance) return;
 
-        /// <summary>
-        /// Send input batch with simulated latency and packet loss.
-        /// CRITICAL: InputBatch is copied by value into List (snapshot semantics).
-        /// </summary>
-        public void SendInput(InputBatch batch, float latencyMs, float lossChance)
-        {
-            // Packet loss simulation
-            if (UnityEngine.Random.value < lossChance)
-            {
-                return; // Packet dropped
-            }
-
-            // Calculate delivery time
-            float deliveryTime = GetCurrentTime() + (latencyMs / 1000f);
-
-            // Add to list (batch is copied by value)
-            _inputList.Add(new Packet<InputBatch>
-            {
-                payload = batch,
-                deliveryTime = deliveryTime
-            });
-        }
-
-        /// <summary>
-        /// Send state with simulated latency and packet loss.
-        /// </summary>
-        public void SendState(StatePayload state, float latencyMs, float lossChance)
-        {
-            // Packet loss simulation
-            if (UnityEngine.Random.value < lossChance)
-            {
-                return; // Packet dropped
-            }
-
-            // Calculate delivery time
-            float deliveryTime = GetCurrentTime() + (latencyMs / 1000f);
-
-            // Add to list
-            _stateList.Add(new Packet<StatePayload>
-            {
-                payload = state,
-                deliveryTime = deliveryTime
-            });
+            channel.Add(new Packet<T> { payload = payload, deliveryTime = GetCurrentTime() + latencyMs / 1000f });
         }
 
         /// <summary>

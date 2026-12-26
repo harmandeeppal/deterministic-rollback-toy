@@ -50,7 +50,9 @@ namespace DeterministicRollback.Entities
 
         private void OnJoinRequested(JoinRequest request)
         {
-            _network.SendWelcome(GenerateWelcomePacket());
+            WelcomePacket welcome = GenerateWelcomePacket();
+            welcome.requestSentAt = request.sentAt;
+            _network.SendWelcome(welcome);
         }
 
         private void OnInputBatchReceived(InputBatch batch)

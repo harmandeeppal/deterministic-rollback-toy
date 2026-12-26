@@ -80,7 +80,7 @@ namespace DeterministicRollback.Tests.Editor
         public void StateFromBeforeJoining_IsIgnored()
         {
             var state = new StatePayload { tick = 200, position = new Vector2(3f, 0f) };
-            _client.HandleWelcomePacket(new WelcomePacket { startTick = 200, startState = state }, oneWayMs: 50f);
+            _client.HandleWelcomePacket(new WelcomePacket { startTick = 200, startState = state }, roundTripMs: 100f);
             uint tick = _client.CurrentTick;
 
             _client.DebugInjectServerState(new StatePayload { tick = 150, position = new Vector2(9f, 0f) });

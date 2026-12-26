@@ -9,12 +9,12 @@ namespace DeterministicRollback.Networking
         event Action<StatePayload> OnStateReceived;
         event Action<WelcomePacket> OnWelcomeReceived;
 
-        /// <summary>One-way latency in milliseconds.</summary>
-        float LatencyMs { get; }
+        /// <summary>This machine's clock in seconds, for timing round trips. It keeps running while the game is paused.</summary>
+        float LocalTime { get; }
 
         void SendInput(InputBatch batch);
 
-        /// <summary>Ask the server for a welcome packet.</summary>
-        void SendJoinRequest();
+        /// <summary>Ask the server for a welcome packet. Either one can be lost.</summary>
+        void SendJoinRequest(JoinRequest request);
     }
 }

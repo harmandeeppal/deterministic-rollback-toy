@@ -106,6 +106,7 @@ namespace DeterministicRollback.Entities
         public void UpdateWithDelta(float deltaTime)
         {
             TicksProcessed = 0;
+            _session.RetryIfUnanswered();
             if (_session.IsWaitingToJoin) return;
 
             _clock.Add(deltaTime);
@@ -245,17 +246,17 @@ namespace DeterministicRollback.Entities
 
         private void OnWelcomeReceived(WelcomePacket welcome)
         {
-            if (_session.TakeWelcome()) HandleWelcomePacket(welcome, _network.LatencyMs);
+            if (_session.TakeWelcome(welcome, out float roundTripMs)) HandleWelcomePacket(welcome, roundTripMs);
         }
 
         /// <summary>
         /// Place the client far enough ahead of the server that its inputs arrive before they are needed.
         /// </summary>
         /// <param name="welcome">Server tick and state when the welcome was sent.</param>
-        /// <param name="oneWayMs">One-way latency in milliseconds.</param>
-        public void HandleWelcomePacket(WelcomePacket welcome, float oneWayMs)
+        /// <param name="roundTripMs">Time from request to welcome, in milliseconds.</param>
+        public void HandleWelcomePacket(WelcomePacket welcome, float roundTripMs)
         {
-            if (!_session.TryStart(welcome.startTick, oneWayMs, CurrentTick, out uint clientStartTick)) return;
+            if (!_session.TryStart(welcome.startTick, roundTripMs, CurrentTick, out uint clientStartTick)) return;
 
             bool wasDrawn = TryGetInterpolatedPosition(out Vector2 drawnBefore);
 

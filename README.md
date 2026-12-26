@@ -55,7 +55,7 @@ The client runs a few ticks ahead of the server, so its inputs arrive before the
 | Corrections glide on screen | No visible jumps | The drawn position is briefly wrong |
 | Rejoin when out of step | Recovers from freezes and latency rises | The client skips ahead |
 
-More detail: [design notes](docs/design-notes.md), [how joining works](docs/adr/adr-016-join-and-rejoin.md) and [known debt](docs/technical-debt.md).
+More detail: [design notes](docs/design-notes.md), [how joining works](docs/adr/adr-016-join-and-rejoin.md), [how it measures delay](docs/adr/adr-019-measured-round-trip.md) and [known debt](docs/technical-debt.md).
 
 ## Performance
 
@@ -85,10 +85,10 @@ Two limits keep the client from falling into a spiral: it simulates at most 10 t
 
 | Suite | Tests | Where it runs | Status |
 |---|---|---|---|
-| `tests/headless` | 97 | GitHub Actions, or any machine with .NET | See the badge at the top |
-| EditMode and PlayMode | 77 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
+| `tests/headless` | 105 | GitHub Actions, or any machine with .NET | See the badge at the top |
+| EditMode and PlayMode | 83 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
 
-`tests/headless` includes 66 of the 77 Unity tests, plus regression and end-to-end tests of its own.
+`tests/headless` includes 72 of the 83 Unity tests, plus regression and end-to-end tests of its own.
 
 **Run without Unity** (needs the .NET 10 SDK):
 ```

@@ -15,6 +15,14 @@ namespace DeterministicRollback.Entities
         /// <summary>Consecutive server states simulated without our input before the client rejoins (0.5s).</summary>
         public const int StarvedStatesBeforeRejoin = 30;
 
+        /// <summary>Seconds to wait for a welcome before asking again, as either packet can be lost.</summary>
+        public const float RetrySeconds = 0.5f;
+        /// <summary>
+        /// Longest believable round trip. A slower answer means the game was frozen, as in a hidden browser tab, and
+        /// would start the client far too far ahead.
+        /// </summary>
+        public const float MaxRoundTripSeconds = 3f;
+
         /// <summary>True once a welcome packet has placed this client on the server's timeline.</summary>
         public bool HasJoined { get; private set; }
 
@@ -24,6 +32,7 @@ namespace DeterministicRollback.Entities
         private readonly IClientConnection _network;
         private bool _isManaged; // set by Connect(): join before simulating, rejoin when out of step
         private bool _awaitingWelcome;
+        private float _lastRequestAt;
         private uint _startTick;
         private int _starvedStates;
 
@@ -50,30 +59,49 @@ namespace DeterministicRollback.Entities
         {
             if (!_isManaged || _awaitingWelcome) return;
             _awaitingWelcome = true;
-            _network.SendJoinRequest();
+            SendRequest();
         }
 
-        /// <summary>True if this client asked for the welcome that just arrived. Answers once per request.</summary>
-        public bool TakeWelcome()
+        /// <summary>Ask again if the last request has gone unanswered. Call once per frame.</summary>
+        public void RetryIfUnanswered()
         {
-            bool wasAwaiting = _awaitingWelcome;
+            if (_awaitingWelcome && _network.LocalTime - _lastRequestAt >= RetrySeconds) SendRequest();
+        }
+
+        private void SendRequest()
+        {
+            _lastRequestAt = _network.LocalTime;
+            _network.SendJoinRequest(new JoinRequest { sentAt = _lastRequestAt });
+        }
+
+        /// <summary>
+        /// True if this client is waiting for a welcome and can use this one. Answers once, however many requests
+        /// were sent.
+        /// </summary>
+        /// <param name="roundTripMs">Measured from the request this answers, so retries do not distort it.</param>
+        public bool TakeWelcome(WelcomePacket welcome, out float roundTripMs)
+        {
+            float seconds = _network.LocalTime - welcome.requestSentAt;
+            roundTripMs = seconds * 1000f;
+            if (!_awaitingWelcome || seconds > MaxRoundTripSeconds) return false;
+
             _awaitingWelcome = false;
-            return wasAwaiting;
+            return true;
         }
 
         /// <summary>
         /// Join, or rejoin, far enough ahead of the server that inputs arrive before they are needed.
         /// </summary>
         /// <param name="serverTick">Server tick when the welcome was sent.</param>
-        /// <param name="oneWayMs">One-way latency in milliseconds.</param>
+        /// <param name="roundTripMs">Time from request to welcome, in milliseconds.</param>
         /// <param name="currentTick">The client's last simulated tick.</param>
         /// <param name="startTick">Tick to continue from, when this returns true.</param>
         /// <returns>False if already far enough ahead: rejoining never moves the client backwards.</returns>
-        public bool TryStart(uint serverTick, float oneWayMs, uint currentTick, out uint startTick)
+        public bool TryStart(uint serverTick, float roundTripMs, uint currentTick, out uint startTick)
         {
             // ceil(RTT / tick length), at least 3. The epsilon stops exact multiples rounding up.
             const double TickMs = 1000.0 / 60.0;
-            uint rttTicks = Math.Max(3u, (uint)Math.Ceiling(oneWayMs * 2.0 / TickMs - 1e-9));
+            uint rttTicks = Math.Max(3u, (uint)Math.Ceiling(roundTripMs / TickMs - 1e-9));
             startTick = serverTick + rttTicks + InputBufferHeadroom;
 
             _starvedStates = 0;

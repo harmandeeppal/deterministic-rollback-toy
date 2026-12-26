@@ -246,7 +246,7 @@ namespace DeterministicRollback.Tests.Editor
             Assert.AreEqual(0f, view.transform.position.x, 0.001f, "hard snap");
 
             var state = new StatePayload { tick = 500, position = new Vector2(9f, 0f) };
-            client.HandleWelcomePacket(new WelcomePacket { startTick = 500, startState = state }, oneWayMs: 50f);
+            client.HandleWelcomePacket(new WelcomePacket { startTick = 500, startState = state }, roundTripMs: 100f);
             view.Render(0f);
             Assert.AreEqual(0f, view.transform.position.x, 0.001f, "rejoin");
 
