@@ -49,7 +49,7 @@ Unity's own suites run on GitHub for every pull request. To run them locally, us
 - `Time.unscaledTime` stands still in EditMode, so `FakeNetworkPipe` uses another clock there.
 - A few rollbacks at 0% loss while the browser demo loads come from slow frames. They should stop once it settles.
 - Unity test runs on GitHub usually take 4 minutes. One that passes 8 is probably frozen: read its log before rerunning.
-- The `MeshCollider` message in the browser console is harmless.
+- The `MeshCollider` and `BoxCollider` messages in the browser console are harmless.
 
 ## Making a change
 
