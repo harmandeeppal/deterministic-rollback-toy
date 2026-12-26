@@ -8,7 +8,7 @@ clear code and honest documentation matter as much as features. Start with [READ
 | Path | Contents |
 |---|---|
 | `Assets/Scripts/Core` | Payload structs, `RingBuffer`, and `SimulationMath` (the one physics step) |
-| `Assets/Scripts/Networking` | `FakeNetworkPipe`: in-process network, and the only place latency and loss are set |
+| `Assets/Scripts/Networking` | `FakeNetworkPipe`: in-process network, and the only place latency and loss are set. Client and server see only `IClientConnection` and `IServerConnection` |
 | `Assets/Scripts/Entities` | `ServerEntity`, `ClientEntity` (prediction, rollback), `ClientSession` (joining), `InterpolatedEntity` |
 | `Assets/Scripts/DebugTools` | `RollbackDemo` builds the whole demo scene in code; controls and error graph |
 | `Assets/Tests` | Unity EditMode and PlayMode suites |
@@ -35,6 +35,7 @@ Unity's own suites run on GitHub for every pull request. To run them locally, us
 - The simulation advances only in fixed 1/60 s ticks. Never use `Time.deltaTime` or random values inside a tick.
 - Client and server must both step through `SimulationMath`, or predictions will never match.
 - Both count time with `FixedStepClock`. Do not add a second accumulator.
+- Nothing is global: pass the network in ([ADR-017](docs/adr/adr-017-network-passed-in.md)). Do not add static state.
 - Hot paths allocate no memory: no LINQ, closures, boxing or new collections per tick or frame. Tests enforce this.
 - The client runs ahead of the server so inputs arrive in time. Read
   [ADR-016](docs/adr/adr-016-join-and-rejoin.md) before changing how it joins.

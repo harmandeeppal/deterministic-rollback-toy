@@ -1,5 +1,6 @@
 using UnityEngine;
 using DeterministicRollback.Entities;
+using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.DebugTools
 {
@@ -34,8 +35,14 @@ namespace DeterministicRollback.DebugTools
         {
             if (_surface == null) Debug.LogError("RollbackDemo needs a surface material, or builds render pink.", this);
 
-            Server = Child("Server").AddComponent<ServerEntity>();
+            FakeNetworkPipe network = Child("Network").AddComponent<FakeNetworkBehaviour>().Network;
+
+            var serverBehaviour = Child("Server").AddComponent<ServerEntityBehaviour>();
+            serverBehaviour.Configure(network);
+            Server = serverBehaviour.Server;
+
             Client = Child("Client").AddComponent<ClientEntityBehaviour>();
+            Client.Configure(network);
             Client.autoMove = true;
 
             // Different shapes, so all three stay visible when they overlap.
@@ -45,7 +52,7 @@ namespace DeterministicRollback.DebugTools
             RenderedCube.gameObject.AddComponent<InterpolatedEntity>().clientBehaviour = Client;
 
             GameObject ui = Child("UI");
-            ui.AddComponent<SimulationUI>().Configure(Client, Server);
+            ui.AddComponent<SimulationUI>().Configure(Client, Server, network);
             Graph = ui.AddComponent<PredictionErrorGraph>();
             Graph.Configure(Client, Server);
 

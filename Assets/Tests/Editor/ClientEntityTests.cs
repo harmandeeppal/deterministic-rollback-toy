@@ -9,19 +9,20 @@ namespace DeterministicRollback.Tests.Editor
     /// <summary>The client's fixed-step loop and input sending.</summary>
     public class ClientEntityTests
     {
+        private FakeNetworkPipe _network;
+
         [SetUp]
         public void SetUp()
         {
             // Ensure deterministic starting conditions
-            FakeNetworkPipe.Clear();
+            _network = new FakeNetworkPipe();
             Time.timeScale = 1f;
         }
 
         [Test]
         public void ClientEntity_TickRate()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             // Run 6000 frames (100 seconds at 60Hz)
             for (int i = 0; i < 6000; i++)
@@ -36,8 +37,8 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void ClientEntity_DeterministicPath()
         {
-            var client1 = new ClientEntity();
-            var client2 = new ClientEntity();
+            var client1 = new ClientEntity(_network);
+            var client2 = new ClientEntity(_network);
 
             // Provide deterministic identical input
             client1.InputProvider = () => Vector2.right;
@@ -66,17 +67,16 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void ClientEntity_SendsBatchesToNetwork()
         {
-            var client = new ClientEntity();
+            var client = new ClientEntity(_network);
             int received = 0;
-            FakeNetworkPipe.Clear();
-            FakeNetworkPipe.OnInputBatchReceived += (batch) => received++;
+            _network.OnInputBatchReceived += (batch) => received++;
 
             // Run a few ticks
             for (int i = 0; i < 10; i++)
             {
                 client.UpdateWithDelta(1f / 60f);
                 // Process pending packets immediately (simulated network)
-                FakeNetworkPipe.ProcessPackets();
+                _network.ProcessPackets();
             }
 
             Assert.Greater(received, 0);
@@ -89,7 +89,7 @@ namespace DeterministicRollback.Tests.Editor
             // Verify per-tick Update does not allocate memory in hot path
             long allocBefore = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
 
-            var client = new ClientEntity();
+            var client = new ClientEntity(_network);
             client.UpdateWithDelta(1f / 60f);
 
             long allocAfter = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
@@ -100,8 +100,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void ClientEntity_SpiralGuard_PreservesAccumulator()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             // Simulate 20 ticks worth of deltaTime in one frame
             client.UpdateWithDelta(20f / 60f);

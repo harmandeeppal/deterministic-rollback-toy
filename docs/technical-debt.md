@@ -8,4 +8,4 @@ Known shortcuts, most important first. Remove an entry when it is fixed.
 | RTT is read from the configured latency | A real client could not do this | Measure it from input confirmations |
 | Rendering trails the prediction by two ticks | 17 ms more delay than needed | Interpolate up to `CurrentTick` |
 | Corrections and rejoins are not smoothed | Visible jumps | Blend the rendered position over a few frames |
-| Simulated network is static and shared | One client only, and tests must clear it | Make it an instance passed to client and server |
+| Packets carry no client ID | One client per simulated network | Address packets, and keep an input buffer per client |

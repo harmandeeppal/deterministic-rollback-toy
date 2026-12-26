@@ -15,6 +15,9 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.
 
 ### Changed
+- The simulated network is an ordinary object passed to the client and server, not a global one, so several sessions can
+  run side by side. Each side sees only its own connection ([ADR-017](docs/adr/adr-017-network-passed-in.md)).
+- `ServerEntity` is a plain class with a `ServerEntityBehaviour` wrapper, matching the client.
 - Folders outside Unity's control are lowercase: `docs` and `tests/headless`.
 - Tests are named after the behaviour they cover, not the development phase that added them.
 - Client and server share one `FixedStepClock` instead of each counting ticks. The server no longer warns when a frame

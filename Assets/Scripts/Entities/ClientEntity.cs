@@ -20,8 +20,8 @@ namespace DeterministicRollback.Entities
         /// <summary>Last simulated tick. Starts at 0, the spawn state.</summary>
         public uint CurrentTick { get; private set; }
 
-        public RingBuffer<InputPayload> InputBuffer { get; private set; }
-        public RingBuffer<StatePayload> StateBuffer { get; private set; }
+        public RingBuffer<InputPayload> InputBuffer { get; } = new RingBuffer<InputPayload>(BufferSize);
+        public RingBuffer<StatePayload> StateBuffer { get; } = new RingBuffer<StatePayload>(BufferSize);
 
         /// <summary>Ticks simulated by the most recent update.</summary>
         public int TicksProcessed { get; private set; }
@@ -38,7 +38,7 @@ namespace DeterministicRollback.Entities
         /// <summary>True once a welcome packet has placed this client on the server's timeline.</summary>
         public bool HasJoined => _session.HasJoined;
 
-        /// <summary>Times a wrong prediction was rewound and replayed since Initialize. Excludes hard snaps.</summary>
+        /// <summary>Times a wrong prediction was rewound and replayed. Excludes hard snaps.</summary>
         public int RollbackCount { get; private set; }
 
         /// <summary>Ticks replayed by the most recent rollback.</summary>
@@ -51,36 +51,19 @@ namespace DeterministicRollback.Entities
         // Newest server state not yet reconciled; older ones are superseded.
         private StatePayload? _latestServerState;
 
-        private ClientSession _session;
+        private readonly IClientConnection _network;
+        private readonly ClientSession _session;
 
-        public ClientEntity()
+        /// <summary>Start at the spawn state and listen to the network.</summary>
+        public ClientEntity(IClientConnection network)
         {
-            Initialize();
-        }
-
-        /// <summary>
-        /// Reset to the spawn state and subscribe to the network. Safe to call multiple times.
-        /// </summary>
-        public void Initialize()
-        {
-            InputBuffer = new RingBuffer<InputPayload>(BufferSize);
-            StateBuffer = new RingBuffer<StatePayload>(BufferSize);
+            _network = network ?? throw new ArgumentNullException(nameof(network));
+            _session = new ClientSession(network);
             StateBuffer[0] = new StatePayload();
 
-            CurrentTick = 0;
-            _clock.Reset();
-            TicksProcessed = 0;
-            LastServerConfirmedInputTick = 0;
-            _latestServerState = null;
-            RollbackCount = 0;
-            LastRollbackTicks = 0;
-
-            _session = new ClientSession();
-
             // Subscribing allocates, so it happens here and never in the per-frame path.
-            Unsubscribe();
-            FakeNetworkPipe.OnStateReceived += OnStateReceived;
-            FakeNetworkPipe.OnWelcomeReceived += OnWelcomeReceived;
+            _network.OnStateReceived += OnStateReceived;
+            _network.OnWelcomeReceived += OnWelcomeReceived;
         }
 
         /// <summary>
@@ -93,11 +76,12 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
-        /// Stop listening to the network. Call when discarding the client: the pipe's events are static.
+        /// Stop listening to the network. Call when discarding the client while its network lives on.
         /// </summary>
         public void Disconnect()
         {
-            Unsubscribe();
+            _network.OnStateReceived -= OnStateReceived;
+            _network.OnWelcomeReceived -= OnWelcomeReceived;
             _session.Disconnect();
         }
 
@@ -176,7 +160,7 @@ namespace DeterministicRollback.Entities
                 }
             }
 
-            FakeNetworkPipe.SendInput(batch);
+            _network.SendInput(batch);
         }
 
         /// <summary>
@@ -228,12 +212,6 @@ namespace DeterministicRollback.Entities
             CurrentTick = tick;
         }
 
-        private void Unsubscribe()
-        {
-            FakeNetworkPipe.OnStateReceived -= OnStateReceived;
-            FakeNetworkPipe.OnWelcomeReceived -= OnWelcomeReceived;
-        }
-
         private void OnStateReceived(StatePayload state)
         {
             if (!_latestServerState.HasValue || state.tick > _latestServerState.Value.tick)
@@ -244,7 +222,7 @@ namespace DeterministicRollback.Entities
 
         private void OnWelcomeReceived(WelcomePacket welcome)
         {
-            if (_session.TakeWelcome()) HandleWelcomePacket(welcome, FakeNetworkPipe.ConfiguredLatencyMs);
+            if (_session.TakeWelcome()) HandleWelcomePacket(welcome, _network.LatencyMs);
         }
 
         /// <summary>

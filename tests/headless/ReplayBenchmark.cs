@@ -15,6 +15,14 @@ namespace DeterministicRollback.HeadlessTests
     [Explicit("Timing depends on the machine")]
     public class ReplayBenchmark
     {
+        private FakeNetworkPipe _network;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _network = new FakeNetworkPipe();
+        }
+
         // Long enough for .NET to finish optimising the code; shorter warm-ups time a mix of slow and fast versions.
         private const double WarmUpSeconds = 1.5;
         private const int Samples = 5000;
@@ -24,8 +32,7 @@ namespace DeterministicRollback.HeadlessTests
         [TestCase(ClientEntity.MaxResimulationTicks)]
         public void ReplayTicks(uint ticks)
         {
-            FakeNetworkPipe.Clear();
-            var client = new ClientEntity { UseAutoMove = true };
+            var client = new ClientEntity(_network) { UseAutoMove = true };
             for (int i = 0; i < 400; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             uint serverTick = client.CurrentTick - ticks;
 

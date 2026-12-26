@@ -13,37 +13,20 @@ namespace DeterministicRollback.Tests.PlayMode
     /// <summary>Hot paths allocate no memory, even under heavy packet loss.</summary>
     public class AllocationTests
     {
-        private GameObject _serverObj;
+        private FakeNetworkPipe _network;
         private ClientEntity _client;
         private ServerEntity _server;
 
         [SetUp]
         public void SetUp()
         {
-            FakeNetworkPipe.Clear();
-
-            // Client is plain class (EditMode testable)
-            _client = new ClientEntity();
-            _client.Initialize();
-
-            // Server is MonoBehaviour
-            _serverObj = new GameObject("TestServer");
-            _server = _serverObj.AddComponent<ServerEntity>();
-
-            // Entities subscribe to events internally via Initialize()
-            // No need to manually subscribe here
+            _network = new FakeNetworkPipe();
+            _client = new ClientEntity(_network);
+            _server = new ServerEntity(_network);
 
             // Configure for stress test: 50% packet loss, moderate latency
-            var pipe = FakeNetworkPipe.Instance;
-            pipe.LatencyMs = 100f;
-            pipe.PacketLossChance = 0.5f; // 0.5 = 50%
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            if (_serverObj != null) Object.Destroy(_serverObj);
-            FakeNetworkPipe.Clear();
+            _network.LatencyMs = 100f;
+            _network.PacketLossChance = 0.5f; // 0.5 = 50%
         }
 
         private void SimulateTicks(int count)
@@ -51,7 +34,7 @@ namespace DeterministicRollback.Tests.PlayMode
             for (int i = 0; i < count; i++)
             {
                 _client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-                FakeNetworkPipe.ProcessPackets();
+                _network.ProcessPackets();
                 _server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
             }
         }
@@ -63,7 +46,7 @@ namespace DeterministicRollback.Tests.PlayMode
         [Test]
         public void StressTest_300Ticks_50PercentLoss_ZeroAllocations()
         {
-            FakeNetworkPipe.Instance.LatencyMs = 0f;
+            _network.LatencyMs = 0f;
             _client.InputProvider = () => new Vector2(Random.Range(-1f, 1f), Random.Range(-1f, 1f));
 
             int corrections = 0;
@@ -120,7 +103,7 @@ namespace DeterministicRollback.Tests.PlayMode
             long memoryBefore = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
 
             // Act: No simulation, just measure
-            FakeNetworkPipe.ProcessPackets();
+            _network.ProcessPackets();
 
             // Assert: No crash, measurement succeeds
             long memoryAfter = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
@@ -140,8 +123,7 @@ namespace DeterministicRollback.Tests.PlayMode
         public IEnumerator StressTest_100PercentPacketLoss_DoesNotCrash()
         {
             // Arrange: Extreme packet loss
-            var pipe = FakeNetworkPipe.Instance;
-            pipe.PacketLossChance = 1.0f; // 100% loss
+            _network.PacketLossChance = 1.0f; // 100% loss
 
             _client.InputProvider = () => Vector2.right;
 
@@ -150,7 +132,7 @@ namespace DeterministicRollback.Tests.PlayMode
             {
                 _client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
                 _server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-                FakeNetworkPipe.ProcessPackets();
+                _network.ProcessPackets();
 
                 if (i % 20 == 0) yield return null;
             }
@@ -180,7 +162,7 @@ namespace DeterministicRollback.Tests.PlayMode
             {
                 _client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
                 _server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-                FakeNetworkPipe.ProcessPackets();
+                _network.ProcessPackets();
             }
 
             // Assert: Simulation advanced correctly

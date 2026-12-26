@@ -5,44 +5,40 @@ namespace DeterministicRollback.Entities
 {
     /// <summary>
     /// MonoBehaviour wrapper for ClientEntity. Joins the server on start and supplies WASD or Auto-Move input.
-    /// Latency and packet loss are set on FakeNetworkPipe, for both directions at once.
+    /// Call <see cref="Configure"/> straight after adding it.
     /// </summary>
     public class ClientEntityBehaviour : MonoBehaviour
     {
         [Tooltip("Move in a deterministic circle instead of reading WASD.")]
         public bool autoMove;
-        private ClientEntity _client;
 
         /// <summary>
         /// Expose the underlying ClientEntity instance for other components and tests.
         /// </summary>
-        public ClientEntity Client => _client;
+        public ClientEntity Client { get; private set; }
 
-        /// <summary>
-        /// Create the client and join the server.
-        /// </summary>
-        void Start()
+        public void Configure(IClientConnection network)
         {
-            _client = new ClientEntity();
-            _client.InputProvider = ReadInput;
-
-            // Touching Instance creates the pipe object, whose Update delivers packets.
-            _ = FakeNetworkPipe.Instance;
-            _client.Connect();
+            Client?.Disconnect();
+            Client = new ClientEntity(network) { InputProvider = ReadInput };
         }
 
-        /// <summary>
-        /// Forward Unity Update() to the testable ClientEntity core.
-        /// </summary>
+        // Joins here and not in Configure, so that everything created in the same frame is ready first.
+        void Start()
+        {
+            Client?.Connect();
+        }
+
         void Update()
         {
-            _client.UseAutoMove = autoMove;
-            _client.Update();
+            if (Client == null) return;
+            Client.UseAutoMove = autoMove;
+            Client.Update();
         }
 
         void OnDestroy()
         {
-            _client?.Disconnect();
+            Client?.Disconnect();
         }
 
         private Vector2 ReadInput()

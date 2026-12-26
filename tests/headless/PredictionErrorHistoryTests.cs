@@ -9,6 +9,7 @@ namespace DeterministicRollback.HeadlessTests
 {
     public class PredictionErrorHistoryTests
     {
+        private FakeNetworkPipe _network;
         private const float Dt = SimulationMath.FixedDeltaTime;
 
         private ClientEntity _client;
@@ -18,14 +19,14 @@ namespace DeterministicRollback.HeadlessTests
         [SetUp]
         public void SetUp()
         {
-            FakeNetworkPipe.Clear();
+            _network = new FakeNetworkPipe();
             Time.unscaledTime = 0f;
             Random.InitState(12345);
-            FakeNetworkPipe.Instance.LatencyMs = 50f;
-            FakeNetworkPipe.Instance.PacketLossChance = 0f;
+            _network.LatencyMs = 50f;
+            _network.PacketLossChance = 0f;
 
-            _server = new GameObject("server").AddComponent<ServerEntity>();
-            _client = new ClientEntity { UseAutoMove = true };
+            _server = new ServerEntity(_network);
+            _client = new ClientEntity(_network) { UseAutoMove = true };
             _history = new PredictionErrorHistory(300);
             _client.Connect();
         }
@@ -35,7 +36,7 @@ namespace DeterministicRollback.HeadlessTests
             for (int i = 0; i < frames; i++)
             {
                 Time.unscaledTime += dt;
-                FakeNetworkPipe.ProcessPackets();
+                _network.ProcessPackets();
                 _server.UpdateWithDelta(dt);
                 _client.UpdateWithDelta(dt);
                 _history.Sample(_client, _server.CurrentState);

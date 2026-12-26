@@ -9,16 +9,12 @@ namespace DeterministicRollback.Tests.PlayMode
     /// <summary>Auto-Move, Force Desync and the network settings behind the sliders.</summary>
     public class DemoControlsTests
     {
+        private FakeNetworkPipe _network;
+
         [SetUp]
         public void Setup()
         {
-            FakeNetworkPipe.Clear();
-        }
-
-        [TearDown]
-        public void Teardown()
-        {
-            FakeNetworkPipe.Clear();
+            _network = new FakeNetworkPipe();
         }
 
         /// <summary>
@@ -31,8 +27,7 @@ namespace DeterministicRollback.Tests.PlayMode
         public void AutoMove_IsDeterministic()
         {
             // Arrange
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
             client.UseAutoMove = true;
 
             // Act: Simulate exactly 60 ticks (1 second at 60Hz)
@@ -65,28 +60,26 @@ namespace DeterministicRollback.Tests.PlayMode
         public void UI_Controls_UpdateNetwork()
         {
             // Arrange
-            var pipe = FakeNetworkPipe.Instance;
-
             // Act: Set latency to 250ms
-            pipe.LatencyMs = 250f;
-            Assert.AreEqual(250f, pipe.LatencyMs, 0.001f, "Latency should be 250ms");
+            _network.LatencyMs = 250f;
+            Assert.AreEqual(250f, _network.LatencyMs, 0.001f, "Latency should be 250ms");
 
             // Act: Set packet loss to 30%
-            pipe.PacketLossChance = 0.3f;
-            Assert.AreEqual(0.3f, pipe.PacketLossChance, 0.001f, "Packet loss should be 30%");
+            _network.PacketLossChance = 0.3f;
+            Assert.AreEqual(0.3f, _network.PacketLossChance, 0.001f, "Packet loss should be 30%");
 
             // Act: Attempt to set invalid values (should clamp)
-            pipe.LatencyMs = -100f; // Invalid
-            Assert.AreEqual(0f, pipe.LatencyMs, 0.001f, "Negative latency should clamp to 0");
+            _network.LatencyMs = -100f; // Invalid
+            Assert.AreEqual(0f, _network.LatencyMs, 0.001f, "Negative latency should clamp to 0");
 
-            pipe.LatencyMs = 10000f; // Exceeds max
-            Assert.AreEqual(5000f, pipe.LatencyMs, 0.001f, "Excessive latency should clamp to 5000ms");
+            _network.LatencyMs = 10000f; // Exceeds max
+            Assert.AreEqual(5000f, _network.LatencyMs, 0.001f, "Excessive latency should clamp to 5000ms");
 
-            pipe.PacketLossChance = 2.0f; // Exceeds max (200%)
-            Assert.AreEqual(1.0f, pipe.PacketLossChance, 0.001f, "Excessive loss should clamp to 100%");
+            _network.PacketLossChance = 2.0f; // Exceeds max (200%)
+            Assert.AreEqual(1.0f, _network.PacketLossChance, 0.001f, "Excessive loss should clamp to 100%");
 
-            pipe.PacketLossChance = -0.5f; // Invalid
-            Assert.AreEqual(0f, pipe.PacketLossChance, 0.001f, "Negative loss should clamp to 0");
+            _network.PacketLossChance = -0.5f; // Invalid
+            Assert.AreEqual(0f, _network.PacketLossChance, 0.001f, "Negative loss should clamp to 0");
         }
 
         /// <summary>
@@ -99,8 +92,7 @@ namespace DeterministicRollback.Tests.PlayMode
         public void AutoMove_WhenDisabled_DoesNotOverrideInput()
         {
             // Arrange
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
             client.UseAutoMove = false;
 
             // Set manual input provider
@@ -132,24 +124,22 @@ namespace DeterministicRollback.Tests.PlayMode
         public void NetworkPipe_ClampsInvalidValues()
         {
             // Arrange
-            var pipe = FakeNetworkPipe.Instance;
-
             // Act & Assert: Test boundary clamping
-            pipe.LatencyMs = -999f;
-            Assert.AreEqual(0f, pipe.LatencyMs, 0.001f, "Negative latency should clamp to 0");
+            _network.LatencyMs = -999f;
+            Assert.AreEqual(0f, _network.LatencyMs, 0.001f, "Negative latency should clamp to 0");
 
-            pipe.LatencyMs = 999999f;
-            Assert.AreEqual(5000f, pipe.LatencyMs, 0.001f, "Extreme latency should clamp to 5000ms");
+            _network.LatencyMs = 999999f;
+            Assert.AreEqual(5000f, _network.LatencyMs, 0.001f, "Extreme latency should clamp to 5000ms");
 
-            pipe.PacketLossChance = -10f;
-            Assert.AreEqual(0f, pipe.PacketLossChance, 0.001f, "Negative loss should clamp to 0");
+            _network.PacketLossChance = -10f;
+            Assert.AreEqual(0f, _network.PacketLossChance, 0.001f, "Negative loss should clamp to 0");
 
-            pipe.PacketLossChance = 10f; // 1000%
-            Assert.AreEqual(1.0f, pipe.PacketLossChance, 0.001f, "Extreme loss should clamp to 100%");
+            _network.PacketLossChance = 10f; // 1000%
+            Assert.AreEqual(1.0f, _network.PacketLossChance, 0.001f, "Extreme loss should clamp to 100%");
 
             // Act: Send a packet with clamped values (should not crash)
             var batch = new InputBatch { count = 1, i0 = new InputPayload { tick = 1 } };
-            Assert.DoesNotThrow(() => FakeNetworkPipe.SendInput(batch, 0f, 0f));
+            Assert.DoesNotThrow(() => _network.SendInput(batch, 0f, 0f));
         }
 
         /// <summary>
@@ -162,9 +152,7 @@ namespace DeterministicRollback.Tests.PlayMode
         public void ForceDesync_DoesNotCrash()
         {
             // Arrange
-            var serverGO = new GameObject("TestServer");
-            var server = serverGO.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             var originalPos = server.CurrentState.position;
 
@@ -175,9 +163,6 @@ namespace DeterministicRollback.Tests.PlayMode
             var newPos = server.CurrentState.position;
             Assert.AreEqual(originalPos.x + 1.0f, newPos.x, 0.001f, "X position should increase by 1.0");
             Assert.AreEqual(originalPos.y, newPos.y, 0.001f, "Y position should remain unchanged");
-
-            // Cleanup
-            Object.DestroyImmediate(serverGO);
         }
 
         /// <summary>
@@ -190,8 +175,7 @@ namespace DeterministicRollback.Tests.PlayMode
         public void AutoMove_ToggleMidSimulation_DoesNotCrash()
         {
             // Arrange
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
             client.UseAutoMove = true;
             client.InputProvider = () => Vector2.zero;
 

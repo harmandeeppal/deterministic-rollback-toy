@@ -9,6 +9,13 @@ namespace DeterministicRollback.Tests.Editor
     /// <summary>Joining the server through a welcome packet.</summary>
     public class JoiningTests
     {
+        private FakeNetworkPipe _network;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _network = new FakeNetworkPipe();
+        }
         const uint InputBufferHeadroom = 2;
 
         static uint ComputeRttTicks(float oneWayMs)
@@ -48,7 +55,7 @@ namespace DeterministicRollback.Tests.Editor
             var welcome = new WelcomePacket { startTick = 200, startState = serverState };
 
             // Client entity handles welcome packet
-            var client = new ClientEntity();
+            var client = new ClientEntity(_network);
             client.HandleWelcomePacket(welcome, oneWayMs: 100f);
 
             Assert.AreEqual(123u, client.LastServerConfirmedInputTick);
@@ -60,7 +67,7 @@ namespace DeterministicRollback.Tests.Editor
             var serverState = new StatePayload { tick = 200, position = new Vector2(3, 4), velocity = Vector2.zero, confirmedInputTick = 77 };
             var welcome = new WelcomePacket { startTick = 200, startState = serverState };
 
-            var client = new ClientEntity();
+            var client = new ClientEntity(_network);
             client.HandleWelcomePacket(welcome, oneWayMs: 50f);
 
             // Compute expected
@@ -102,45 +109,33 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void ClientToServer_InputFlow()
         {
-            FakeNetworkPipe.Clear();
-
             // Setup client and server
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
             client.InputProvider = () => Vector2.right;
 
-            var go = new GameObject("ServerEntity_TestGO");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             // Run a few client ticks which should enqueue input batches
             for (int i = 0; i < 5; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             // Deliver pending network packets to server
-            FakeNetworkPipe.ProcessPackets();
+            _network.ProcessPackets();
 
             // Server should have received inputs for early ticks (1 and 5)
             Assert.IsTrue(server.ServerInputBuffer.Contains(1u));
             Assert.IsTrue(server.ServerInputBuffer.Contains(5u));
-
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
         public void ServerToClient_StateFlow()
         {
-            FakeNetworkPipe.Clear();
-
             // Setup client and ensure it subscribes to network events
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
             client.InputProvider = () => Vector2.zero;
             client.UpdateWithDelta(0f); // ensures subscription
 
             // Setup server and advance it several ticks so it emits states
-            var go = new GameObject("ServerEntity_TestGO");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
             for (int i = 0; i < 10; i++) server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
 
             // Prepare an authoritative state from the server (use current state but set explicit tick)
@@ -155,8 +150,6 @@ namespace DeterministicRollback.Tests.Editor
             // No time advancement required; the injection performs reconciliation immediately
             var stored = client.GetState(targetTick);
             Assert.AreEqual(authoritative.position.x, stored.position.x, 0.0001f);
-
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]

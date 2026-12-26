@@ -125,6 +125,9 @@ namespace UnityEngine
         }
     }
 
+    [AttributeUsage(AttributeTargets.Class)]
+    public class DefaultExecutionOrderAttribute : Attribute { public DefaultExecutionOrderAttribute(int order) { } }
+
     [AttributeUsage(AttributeTargets.Field)]
     public class TooltipAttribute : Attribute { public TooltipAttribute(string text) { } }
 

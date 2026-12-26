@@ -14,6 +14,7 @@ namespace DeterministicRollback.HeadlessTests
     /// </summary>
     public class EndToEndTests
     {
+        private FakeNetworkPipe _network;
         private const float Dt = SimulationMath.FixedDeltaTime;
         private const int Second = 60;
 
@@ -26,20 +27,20 @@ namespace DeterministicRollback.HeadlessTests
         [SetUp]
         public void SetUp()
         {
-            FakeNetworkPipe.Clear();
+            _network = new FakeNetworkPipe();
             Time.unscaledTime = 0f;
             Random.InitState(12345);
 
-            _server = new GameObject("server").AddComponent<ServerEntity>();
-            _client = new ClientEntity { UseAutoMove = true };
+            _server = new ServerEntity(_network);
+            _client = new ClientEntity(_network) { UseAutoMove = true };
             _shown = new Dictionary<uint, Vector2>();
             _errors = new Dictionary<uint, float>();
         }
 
-        private static void SetNetwork(float latencyMs, float loss)
+        private void SetNetwork(float latencyMs, float loss)
         {
-            FakeNetworkPipe.Instance.LatencyMs = latencyMs;
-            FakeNetworkPipe.Instance.PacketLossChance = loss;
+            _network.LatencyMs = latencyMs;
+            _network.PacketLossChance = loss;
         }
 
         private void Run(int frames)
@@ -49,7 +50,7 @@ namespace DeterministicRollback.HeadlessTests
             for (int i = 0; i < frames; i++)
             {
                 Time.unscaledTime += Dt;
-                FakeNetworkPipe.ProcessPackets();
+                _network.ProcessPackets();
 
                 if (_server.ServerInputBuffer.Contains(_server.ServerTick)) _serverTicksWithInput++;
                 _server.UpdateWithDelta(Dt);
@@ -156,7 +157,7 @@ namespace DeterministicRollback.HeadlessTests
             for (int i = 0; i < 2 * Second; i++) // client frozen, server carries on
             {
                 Time.unscaledTime += Dt;
-                FakeNetworkPipe.ProcessPackets();
+                _network.ProcessPackets();
                 _server.UpdateWithDelta(Dt);
             }
             Run(5 * Second);
@@ -217,7 +218,7 @@ namespace DeterministicRollback.HeadlessTests
             for (int i = 0; i < 1000; i++)
             {
                 Time.unscaledTime += Dt;
-                FakeNetworkPipe.ProcessPackets();
+                _network.ProcessPackets();
                 _server.UpdateWithDelta(Dt);
                 _client.UpdateWithDelta(Dt);
             }
@@ -226,6 +227,31 @@ namespace DeterministicRollback.HeadlessTests
             long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
 
             Assert.AreEqual(0, allocated);
+        }
+
+        [Test]
+        public void TwoSessions_RunSideBySideWithoutInterfering()
+        {
+            var otherNetwork = new FakeNetworkPipe { LatencyMs = 200f };
+            var otherServer = new ServerEntity(otherNetwork);
+            var otherClient = new ClientEntity(otherNetwork) { InputProvider = () => Vector2.zero };
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            otherClient.Connect();
+
+            for (int i = 0; i < 5 * Second; i++)
+            {
+                Run(1);
+                otherNetwork.ProcessPackets();
+                otherServer.UpdateWithDelta(Dt);
+                otherClient.UpdateWithDelta(Dt);
+            }
+
+            Assert.IsTrue(_client.HasJoined && otherClient.HasJoined);
+            Assert.AreNotEqual(Vector2.zero, _server.CurrentState.position);
+            Assert.AreEqual(Vector2.zero, otherServer.CurrentState.position, "it must not receive the first client's input");
+            Assert.AreEqual(0, _client.RollbackCount);
+            Assert.AreEqual(0, otherClient.RollbackCount);
         }
     }
 }

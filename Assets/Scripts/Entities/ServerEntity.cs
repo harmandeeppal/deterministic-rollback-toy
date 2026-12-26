@@ -7,16 +7,16 @@ namespace DeterministicRollback.Entities
 {
     /// <summary>
     /// Authoritative server simulation core. Runs a fixed-step simulation at 60Hz using an accumulator.
-    /// Testable in EditMode by calling UpdateWithDelta(float).
+    /// A plain class, so it can be tested without a scene.
     /// </summary>
-    public class ServerEntity : MonoBehaviour
+    public class ServerEntity
     {
         private const uint InputBufferSize = 4096;
 
         /// <summary>Next tick to simulate.</summary>
-        public uint ServerTick { get; private set; }
+        public uint ServerTick { get; private set; } = 1;
 
-        public RingBuffer<InputPayload> ServerInputBuffer { get; private set; }
+        public RingBuffer<InputPayload> ServerInputBuffer { get; } = new RingBuffer<InputPayload>(InputBufferSize);
         public StatePayload CurrentState { get; private set; }
 
         /// <summary>Ticks simulated by the most recent update.</summary>
@@ -29,51 +29,28 @@ namespace DeterministicRollback.Entities
         public float Timer => _clock.Accumulated;
 
         private readonly FixedStepClock _clock = new FixedStepClock();
+        private readonly IServerConnection _network;
 
-        void Awake()
+        /// <summary>Start at the spawn state and listen to the network.</summary>
+        public ServerEntity(IServerConnection network)
         {
-            Initialize();
+            _network = network ?? throw new ArgumentNullException(nameof(network));
+            _network.OnInputBatchReceived += OnInputBatchReceived;
+            _network.OnJoinRequested += OnJoinRequested;
         }
 
-        public void Initialize()
+        /// <summary>
+        /// Stop listening to the network. Call when discarding the server while its network lives on.
+        /// </summary>
+        public void Disconnect()
         {
-            _clock.Reset();
-            ServerInputBuffer = new RingBuffer<InputPayload>(InputBufferSize);
-            CurrentState = new StatePayload { tick = 0, position = Vector2.zero, velocity = Vector2.zero, confirmedInputTick = 0 };
-            ServerTick = 1;
-            LastConfirmedInputTick = 0;
-
-            // Ensure subscription is active for tests that call ProcessPackets immediately
-            Subscribe();
-        }
-
-        void OnEnable()
-        {
-            Subscribe();
-        }
-
-        void OnDisable()
-        {
-            Unsubscribe();
-        }
-
-        // Unsubscribes first: Awake and OnEnable both call this, and a second handler would outlive OnDisable.
-        private void Subscribe()
-        {
-            Unsubscribe();
-            FakeNetworkPipe.OnInputBatchReceived += OnInputBatchReceived;
-            FakeNetworkPipe.OnJoinRequested += OnJoinRequested;
-        }
-
-        private void Unsubscribe()
-        {
-            FakeNetworkPipe.OnInputBatchReceived -= OnInputBatchReceived;
-            FakeNetworkPipe.OnJoinRequested -= OnJoinRequested;
+            _network.OnInputBatchReceived -= OnInputBatchReceived;
+            _network.OnJoinRequested -= OnJoinRequested;
         }
 
         private void OnJoinRequested(JoinRequest request)
         {
-            FakeNetworkPipe.SendWelcome(GenerateWelcomePacket());
+            _network.SendWelcome(GenerateWelcomePacket());
         }
 
         private void OnInputBatchReceived(InputBatch batch)
@@ -93,7 +70,10 @@ namespace DeterministicRollback.Entities
             }
         }
 
-        void Update()
+        /// <summary>
+        /// Advance simulation by Time.deltaTime. Call once per frame.
+        /// </summary>
+        public void Update()
         {
             UpdateWithDelta(Time.deltaTime);
         }
@@ -133,7 +113,7 @@ namespace DeterministicRollback.Entities
             state.confirmedInputTick = LastConfirmedInputTick;
 
             CurrentState = state;
-            FakeNetworkPipe.SendState(state);
+            _network.SendState(state);
             ServerTick++;
         }
 
@@ -150,14 +130,6 @@ namespace DeterministicRollback.Entities
         public WelcomePacket GenerateWelcomePacket()
         {
             return new WelcomePacket { startTick = ServerTick, startState = CurrentState };
-        }
-
-        /// <summary>
-        /// Emit an authoritative state correction (test helper). This sends a StatePayload via the FakeNetworkPipe.
-        /// </summary>
-        public void EmitStateCorrection(StatePayload correctedState, float latencyMs = 0f, float lossChance = 0f)
-        {
-            FakeNetworkPipe.SendState(correctedState, latencyMs, lossChance);
         }
 
         /// <summary>

@@ -9,17 +9,14 @@ namespace DeterministicRollback.Networking
     /// Fake network simulation with latency, packet loss, and time-ordered delivery.
     /// CRITICAL: Uses List (not Queue) to allow out-of-order delivery based on deliveryTime.
     /// UDP allows packets with low latency to overtake high-latency packets (no head-of-line blocking).
+    /// Each instance is a separate network, so sessions cannot hear each other.
     /// </summary>
-    public class FakeNetworkPipe : MonoBehaviour
+    public class FakeNetworkPipe : IClientConnection, IServerConnection
     {
         private const float MaxLatencyMs = 5000f;
 
-        // Static because sending is static; this is the only place network conditions are stored.
-        private static float _latencyMs;
-        private static float _packetLossChance;
-
-        /// <summary>One-way latency applied to all traffic, readable without creating the pipe object.</summary>
-        public static float ConfiguredLatencyMs => _latencyMs;
+        private float _latencyMs;
+        private float _packetLossChance;
 
         /// <summary>
         /// One-way latency in milliseconds. Clamped to [0, 5000ms] to prevent invalid values.
@@ -39,40 +36,18 @@ namespace DeterministicRollback.Networking
             set => _packetLossChance = Mathf.Clamp(value, 0f, 1f);
         }
 
-        // Singleton instance
-        private static FakeNetworkPipe _instance;
-        public static FakeNetworkPipe Instance
-        {
-            get
-            {
-                if (_instance == null)
-                {
-                    var go = new GameObject("FakeNetworkPipe");
-                    _instance = go.AddComponent<FakeNetworkPipe>();
-
-                    // Only use DontDestroyOnLoad in PlayMode
-                    if (Application.isPlaying)
-                    {
-                        DontDestroyOnLoad(go);
-                    }
-                }
-                return _instance;
-            }
-        }
-
         // Unreliable channels: input and state
-        private static readonly List<Packet<InputBatch>> _inputList = new List<Packet<InputBatch>>(1024);
-        private static readonly List<Packet<StatePayload>> _stateList = new List<Packet<StatePayload>>(1024);
+        private readonly List<Packet<InputBatch>> _inputList = new List<Packet<InputBatch>>(1024);
+        private readonly List<Packet<StatePayload>> _stateList = new List<Packet<StatePayload>>(1024);
 
         // Handshake channels: delayed like everything else, but never dropped (a real client would retry)
-        private static readonly List<Packet<JoinRequest>> _joinList = new List<Packet<JoinRequest>>(4);
-        private static readonly List<Packet<WelcomePacket>> _welcomeList = new List<Packet<WelcomePacket>>(4);
+        private readonly List<Packet<JoinRequest>> _joinList = new List<Packet<JoinRequest>>(4);
+        private readonly List<Packet<WelcomePacket>> _welcomeList = new List<Packet<WelcomePacket>>(4);
 
-        // Static events for subscribers
-        public static event Action<InputBatch> OnInputBatchReceived;
-        public static event Action<StatePayload> OnStateReceived;
-        public static event Action<JoinRequest> OnJoinRequested;
-        public static event Action<WelcomePacket> OnWelcomeReceived;
+        public event Action<InputBatch> OnInputBatchReceived;
+        public event Action<StatePayload> OnStateReceived;
+        public event Action<JoinRequest> OnJoinRequested;
+        public event Action<WelcomePacket> OnWelcomeReceived;
 
         /// <summary>
         /// Get current time for packet delivery calculations.
@@ -84,19 +59,19 @@ namespace DeterministicRollback.Networking
         private static float GetCurrentTime() => Application.isPlaying ? Time.unscaledTime : Time.realtimeSinceStartup;
 
         /// <summary>Send an input batch under the configured latency and loss.</summary>
-        public static void SendInput(InputBatch batch) => SendInput(batch, _latencyMs, _packetLossChance);
+        public void SendInput(InputBatch batch) => SendInput(batch, _latencyMs, _packetLossChance);
 
         /// <summary>Send a state under the configured latency and loss.</summary>
-        public static void SendState(StatePayload state) => SendState(state, _latencyMs, _packetLossChance);
+        public void SendState(StatePayload state) => SendState(state, _latencyMs, _packetLossChance);
 
         /// <summary>Ask the server for a welcome packet.</summary>
-        public static void SendJoinRequest()
+        public void SendJoinRequest()
         {
             _joinList.Add(new Packet<JoinRequest> { deliveryTime = GetCurrentTime() + _latencyMs / 1000f });
         }
 
         /// <summary>Answer a join request.</summary>
-        public static void SendWelcome(WelcomePacket welcome)
+        public void SendWelcome(WelcomePacket welcome)
         {
             _welcomeList.Add(new Packet<WelcomePacket>
             {
@@ -109,7 +84,7 @@ namespace DeterministicRollback.Networking
         /// Send input batch with simulated latency and packet loss.
         /// CRITICAL: InputBatch is copied by value into List (snapshot semantics).
         /// </summary>
-        public static void SendInput(InputBatch batch, float latencyMs, float lossChance)
+        public void SendInput(InputBatch batch, float latencyMs, float lossChance)
         {
             // Packet loss simulation
             if (UnityEngine.Random.value < lossChance)
@@ -131,7 +106,7 @@ namespace DeterministicRollback.Networking
         /// <summary>
         /// Send state with simulated latency and packet loss.
         /// </summary>
-        public static void SendState(StatePayload state, float latencyMs, float lossChance)
+        public void SendState(StatePayload state, float latencyMs, float lossChance)
         {
             // Packet loss simulation
             if (UnityEngine.Random.value < lossChance)
@@ -151,18 +126,9 @@ namespace DeterministicRollback.Networking
         }
 
         /// <summary>
-        /// Process packets in time-order (not insertion-order).
-        /// CRITICAL: Pause handling prevents packet accumulation during debugging.
+        /// Deliver every packet that is due. Call once per frame.
         /// </summary>
-        private void Update()
-        {
-            ProcessPackets();
-        }
-
-        /// <summary>
-        /// Process packets manually (for tests and Update()).
-        /// </summary>
-        public static void ProcessPackets()
+        public void ProcessPackets()
         {
 #if UNITY_EDITOR
             UnityEngine.Profiling.Profiler.BeginSample("FakeNetworkPipe.ProcessPackets");
@@ -209,29 +175,10 @@ namespace DeterministicRollback.Networking
             }
         }
 
-        /// <summary>
-        /// Reset the network: pending packets, subscribers, latency and loss (for testing).
-        /// </summary>
-        public static void Clear()
-        {
-            _inputList.Clear();
-            _stateList.Clear();
-            _joinList.Clear();
-            _welcomeList.Clear();
-            _latencyMs = 0f;
-            _packetLossChance = 0f;
+        /// <summary>Input batches still in flight.</summary>
+        public int PendingInputCount => _inputList.Count;
 
-            // Clear event handlers to prevent cross-test contamination
-            OnInputBatchReceived = null;
-            OnStateReceived = null;
-            OnJoinRequested = null;
-            OnWelcomeReceived = null;
-        }
-
-        /// <summary>
-        /// Get pending packet counts (for debugging/testing).
-        /// </summary>
-        public static int GetPendingInputCount() => _inputList.Count;
-        public static int GetPendingStateCount() => _stateList.Count;
+        /// <summary>States still in flight.</summary>
+        public int PendingStateCount => _stateList.Count;
     }
 }

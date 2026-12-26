@@ -5,19 +5,12 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using DeterministicRollback.DebugTools;
 using DeterministicRollback.Entities;
-using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.PlayMode
 {
     /// <summary>Loads the real demo scene and checks that it runs and corrects itself.</summary>
     public class RollbackDemoTests
     {
-        [SetUp]
-        public void SetUp()
-        {
-            FakeNetworkPipe.Clear();
-        }
-
         [UnityTest]
         public IEnumerator MainScene_JoinsMovesAndCorrectsAForcedDesync()
         {
