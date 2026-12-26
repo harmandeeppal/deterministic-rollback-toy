@@ -18,10 +18,17 @@ namespace DeterministicRollback.Entities
         /// <summary>Seconds to wait for a welcome before asking again, as either packet can be lost.</summary>
         public const float RetrySeconds = 0.5f;
         /// <summary>
-        /// Longest believable round trip. A slower answer means the game was frozen, as in a hidden browser tab, and
-        /// would start the client far too far ahead.
+        /// A frame longer than this hides how long a packet really took, so a round trip that includes one is measured
+        /// again.
         /// </summary>
-        public const float MaxRoundTripSeconds = 3f;
+        public const float SlowFrameSeconds = 0.05f;
+        /// <summary>Seconds to hold out for a clean measurement. After that any answer will do, so slow machines can join.</summary>
+        public const float CleanMeasurementSeconds = 1f;
+        /// <summary>
+        /// Most that one frame can add to a measured round trip. Unity's clock jumps while a page loads or after a tab
+        /// was hidden, and counting that as latency would start the client far too far ahead.
+        /// </summary>
+        public const float MaxFrameSeconds = 0.1f;
 
         /// <summary>True once a welcome packet has placed this client on the server's timeline.</summary>
         public bool HasJoined { get; private set; }
@@ -33,6 +40,10 @@ namespace DeterministicRollback.Entities
         private bool _isManaged; // set by Connect(): join before simulating, rejoin when out of step
         private bool _awaitingWelcome;
         private float _lastRequestAt;
+        private float _clock;
+        private float _lastLocalTime;
+        private float _lastSlowFrameAt;
+        private float _waitingSince;
         private uint _startTick;
         private int _starvedStates;
 
@@ -60,32 +71,52 @@ namespace DeterministicRollback.Entities
             if (!_isManaged || _awaitingWelcome) return;
             _awaitingWelcome = true;
             SendRequest();
+            _waitingSince = _lastRequestAt;
         }
 
         /// <summary>Ask again if the last request has gone unanswered. Call once per frame.</summary>
         public void RetryIfUnanswered()
         {
-            if (_awaitingWelcome && _network.LocalTime - _lastRequestAt >= RetrySeconds) SendRequest();
+            if (_awaitingWelcome && ReadClock() - _lastRequestAt >= RetrySeconds) SendRequest();
         }
 
         private void SendRequest()
         {
-            _lastRequestAt = _network.LocalTime;
+            _lastRequestAt = ReadClock();
             _network.SendJoinRequest(new JoinRequest { sentAt = _lastRequestAt });
         }
 
+        /// <summary>Seconds on a clock that leaves out jumps. Only runs correctly while a request is unanswered.</summary>
+        private float ReadClock()
+        {
+            float now = _network.LocalTime;
+            float elapsed = now - _lastLocalTime;
+            _clock += Math.Min(elapsed, MaxFrameSeconds);
+            if (elapsed > SlowFrameSeconds) _lastSlowFrameAt = _clock;
+            _lastLocalTime = now;
+            return _clock;
+        }
+
         /// <summary>
-        /// True if this client is waiting for a welcome and can use this one. Answers once, however many requests
-        /// were sent.
+        /// True if this client is waiting for a welcome and trusts this one's timing. Answers once, however many
+        /// requests were sent.
         /// </summary>
         /// <param name="roundTripMs">Measured from the request this answers, so retries do not distort it.</param>
         public bool TakeWelcome(WelcomePacket welcome, out float roundTripMs)
         {
-            float seconds = _network.LocalTime - welcome.requestSentAt;
-            roundTripMs = seconds * 1000f;
-            if (!_awaitingWelcome || seconds > MaxRoundTripSeconds) return false;
+            roundTripMs = 0f;
+            if (!_awaitingWelcome) return false;
+
+            float now = ReadClock();
+            bool includesSlowFrame = _lastSlowFrameAt > welcome.requestSentAt;
+            if (includesSlowFrame && now - _waitingSince < CleanMeasurementSeconds)
+            {
+                if (_lastSlowFrameAt > _lastRequestAt) SendRequest(); // no clean request is on its way
+                return false;
+            }
 
             _awaitingWelcome = false;
+            roundTripMs = (now - welcome.requestSentAt) * 1000f;
             return true;
         }
 
