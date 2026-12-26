@@ -48,7 +48,7 @@ namespace DeterministicRollback.Entities
             if (UnityEngine.Input.GetKey(KeyCode.S)) v.y -= 1f;
             if (UnityEngine.Input.GetKey(KeyCode.A)) v.x -= 1f;
             if (UnityEngine.Input.GetKey(KeyCode.D)) v.x += 1f;
-            return v;
+            return Vector2.ClampMagnitude(v, 1f); // so diagonals are not faster
         }
     }
 }
