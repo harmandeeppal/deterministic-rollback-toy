@@ -19,6 +19,11 @@ namespace DeterministicRollback.Tests.PlayMode
             var demo = Object.FindAnyObjectByType<RollbackDemo>();
             Assert.IsNotNull(demo, "MainScene must contain a RollbackDemo");
 
+            foreach (MeshFilter shape in demo.GetComponentsInChildren<MeshFilter>())
+            {
+                Assert.IsNotNull(shape.sharedMesh, $"{shape.name} has no mesh");
+            }
+
             yield return new WaitForSeconds(2f);
             ClientEntity client = demo.Client.Client;
             Assert.IsTrue(client.HasJoined);

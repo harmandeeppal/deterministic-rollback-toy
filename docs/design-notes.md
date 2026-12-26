@@ -1,7 +1,7 @@
 # Design notes
 
 The reasoning behind the demo, moved out of the [README](../README.md) to keep that short. Later decisions are in
-[`adr/`](adr/).
+[`adr/`](adr/), numbered from 16 because the earlier ones are described here instead.
 
 ## Decisions
 

@@ -31,7 +31,8 @@ open `Assets/Scenes/MainScene.unity` and press Play.
 
 - **Red** is the server's truth, **green** is the client's prediction, **blue** is what the player would see: it
   glides through corrections instead of jumping.
-- Drag the latency and packet loss sliders, or turn off Auto-Move and steer with WASD.
+- Drag the latency and packet loss sliders, or turn off Auto-Move and steer with WASD. There is no
+  friction, so the cube keeps drifting until you push it back.
 - **Force Desync** teleports the server by 1 unit. The graph along the bottom shows the prediction error jump,
   then return to zero once the correction has crossed the network.
 
@@ -85,10 +86,10 @@ Two limits keep the client from falling into a spiral: it simulates at most 10 t
 
 | Suite | Tests | Where it runs | Status |
 |---|---|---|---|
-| `tests/headless` | 113 | GitHub Actions, or any machine with .NET | See the badge at the top |
-| EditMode and PlayMode | 84 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
+| `tests/headless` | 121 | GitHub Actions, or any machine with .NET | See the badge at the top |
+| EditMode and PlayMode | 87 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
 
-`tests/headless` includes 73 of the 84 Unity tests, plus regression and end-to-end tests of its own.
+`tests/headless` includes 77 of the 87 Unity tests, plus regression and end-to-end tests of its own.
 
 **Run without Unity** (needs the .NET 10 SDK):
 ```
@@ -118,7 +119,7 @@ capitalised. Everything else is lowercase.
 ## Known limitations
 
 1. **Single-platform float determinism only**
-   - IEEE 754 float behavior guaranteed within platform (x64 Windows)
+   - Client and server match because both run the same build in one process
    - Cross-platform determinism requires fixed-point math
 
 2. **One client**

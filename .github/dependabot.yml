@@ -1,4 +1,5 @@
-# The workflows pin actions to exact commits, so they never update by themselves. This proposes updates once a month.
+# The Unity workflow pins actions to exact commits and the others to major versions, so neither gets new major versions
+# by itself. This proposes updates once a month.
 version: 2
 updates:
   - package-ecosystem: github-actions

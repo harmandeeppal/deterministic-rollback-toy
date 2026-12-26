@@ -32,6 +32,8 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Constants use C#'s PascalCase. The headless build rejects constants that start in lowercase and private fields without
   an underscore, though it cannot detect all-capitals names. Counters other code only reads can no longer be set.
 - `ClientEntityBehaviour` and `InterpolatedEntity` moved to the `DeterministicRollback.Entities` namespace.
+- Removed code the demo never used: velocity extrapolation, its toggle, and `RingBuffer.ClearRange`.
+- The browser page is titled "Deterministic Rollback Toy".
 - Removed Unity's unused AI and multiplayer-centre packages.
 - Removed `DebugCubes` and its 8 tests, `GCVerificationUI`, and the January planning notes. The demo used none of them.
 - Pull requests need the Unity suites to pass, as well as the simulation tests. The browser demo is built only on `main`.
@@ -46,6 +48,9 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Hard snaps were overwritten by old predictions.
 - The first update after a welcome packet threw an exception.
 - The latency, packet loss and Auto-Move controls had no effect.
+- Controls and graph text were tiny on high-density laptops and phones.
+- Steering diagonally with WASD pushed 41% harder than steering straight.
+- The browser console showed four collider errors.
 - Built versions of the demo rendered bright pink, and Auto-Move had no visible checkbox.
 - The interpolation memory test failed at random, because it measured the whole editor's memory.
 - The client allocated memory on every update, and the server left a network subscription behind when destroyed.

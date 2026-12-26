@@ -121,6 +121,20 @@ namespace DeterministicRollback.HeadlessTests
             Assert.AreEqual(5 * Second, _serverTicksWithInput);
         }
 
+        [Test]
+        public void OneDesync_CausesOneRollback()
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            Run(5 * Second);
+            int before = _client.RollbackCount;
+
+            _server.ForceDesync();
+            Run(5 * Second);
+
+            Assert.AreEqual(before + 1, _client.RollbackCount);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void LostHandshakePacket_IsRetried(bool loseTheRequest)

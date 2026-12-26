@@ -7,8 +7,7 @@ namespace DeterministicRollback.Networking
 {
     /// <summary>
     /// Fake network simulation with latency, packet loss, and time-ordered delivery.
-    /// CRITICAL: Uses List (not Queue) to allow out-of-order delivery based on deliveryTime.
-    /// UDP allows packets with low latency to overtake high-latency packets (no head-of-line blocking).
+    /// Packets can overtake each other, as with UDP, so they are held in lists and not queues.
     /// Each instance is a separate network, so sessions cannot hear each other.
     /// </summary>
     public class FakeNetworkPipe : IClientConnection, IServerConnection
@@ -49,9 +48,7 @@ namespace DeterministicRollback.Networking
 
         /// <summary>
         /// Get current time for packet delivery calculations.
-        /// DESIGN NOTE: Production systems should use ITimeProvider abstraction for testability.
-        /// This implementation uses direct Unity API for simplicity in a learning/reference context.
-        /// See "Time Abstraction Trade-off" in docs/design-notes.md.
+        /// Why this is not injected: "Time Abstraction Trade-off" in docs/design-notes.md.
         /// </summary>
         /// <returns>Time.unscaledTime in PlayMode (production), Time.realtimeSinceStartup in EditMode (tests)</returns>
         private static float GetCurrentTime() => Application.isPlaying ? Time.unscaledTime : Time.realtimeSinceStartup;

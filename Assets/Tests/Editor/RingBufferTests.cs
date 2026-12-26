@@ -30,30 +30,6 @@ namespace DeterministicRollback.Tests.Editor
         }
 
         [Test]
-        public void RingBuffer_ClearRange()
-        {
-            var buffer = new RingBuffer<int>(100);
-
-            // Write some data
-            for (uint i = 10; i <= 20; i++)
-            {
-                buffer[i] = (int)i * 10;
-            }
-
-            // Clear range
-            buffer.ClearRange(12, 18);
-
-            // Verify cleared ticks are invalid
-            Assert.IsTrue(buffer.Contains(10));
-            Assert.IsTrue(buffer.Contains(11));
-            Assert.IsFalse(buffer.Contains(12));
-            Assert.IsFalse(buffer.Contains(15));
-            Assert.IsFalse(buffer.Contains(18));
-            Assert.IsTrue(buffer.Contains(19));
-            Assert.IsTrue(buffer.Contains(20));
-        }
-
-        [Test]
         public void RingBuffer_WithStatePayload()
         {
             var buffer = new RingBuffer<StatePayload>(4096);
