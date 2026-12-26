@@ -8,9 +8,9 @@ namespace DeterministicRollback.DebugTools
     public static class GuiScale
     {
         private const float StandardDpi = 96f;
-        // Smallest layout that fits the controls beside or above the graph.
+        // Smallest screen that fits the controls with the graph below them.
         private const float MinimumWidth = 380f;
-        private const float MinimumHeight = 420f;
+        private const float MinimumHeight = 510f;
 
         /// <summary>Scale everything drawn in this OnGUI call, and return the size of the screen in scaled units.</summary>
         public static Vector2 Apply()
