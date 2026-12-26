@@ -12,7 +12,7 @@ namespace DeterministicRollback.DebugTools
     /// </summary>
     public class PredictionErrorHistory
     {
-        private readonly RingBuffer<Vector2> _shown = new RingBuffer<Vector2>(ClientEntity.BUFFER_SIZE);
+        private readonly RingBuffer<Vector2> _shown = new RingBuffer<Vector2>(ClientEntity.BufferSize);
         private readonly float[] _errors;
         private int _next;
         private uint _lastServerTick;
@@ -51,7 +51,7 @@ namespace DeterministicRollback.DebugTools
         /// <summary>Call once per frame, after the client and server have updated.</summary>
         public void Sample(ClientEntity client, StatePayload serverState)
         {
-            for (int back = client.ticksProcessed - 1; back >= 0; back--)
+            for (int back = client.TicksProcessed - 1; back >= 0; back--)
             {
                 uint tick = client.CurrentTick - (uint)back;
                 _shown[tick] = client.GetState(tick).position;
