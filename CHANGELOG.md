@@ -5,6 +5,7 @@ Notable changes, newest first. The project has no numbered releases yet.
 ## Unreleased
 
 ### Added
+- Corrections and rejoins glide on screen instead of jumping ([ADR-018](docs/adr/adr-018-smooth-corrections.md)).
 - `AGENTS.md` and `CLAUDE.md`: one guide to the project for coding agents.
 - Playable demo scene with controls and a live prediction-error graph.
 - The demo can be [played in a browser](https://harmandeeppal.github.io/deterministic-rollback-toy/), and is republished whenever `main` changes.
@@ -15,6 +16,7 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.
 
 ### Changed
+- The rendered cube trails the prediction by one tick instead of two, so it is 17 ms more up to date.
 - Tests check results instead of only checking that nothing crashed. Some never called the project's code, and one packet
   loss test could not fail. Duplicates, and allocation checks that measured the whole editor, are gone.
 - The simulated network is an ordinary object passed to the client and server, not a global one, so several sessions can

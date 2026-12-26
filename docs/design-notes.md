@@ -47,12 +47,11 @@ If packet at Tick 100 is lost, server still receives Input100 in Tick 101 or 102
 
 ### Why Interpolate Behind the Simulation?
 
-**Decision:** Render between two completed ticks rather than guessing ahead. The blue cube blends from `CurrentTick - 2` to `CurrentTick - 1`, so it trails the prediction by two ticks (33 ms).
+**Decision:** Render between the last two simulated ticks rather than guessing ahead. The blue cube blends from `CurrentTick - 1` to `CurrentTick`, so it trails the prediction by one tick (17 ms).
 
 **Rationale:**
 - **Smooth motion:** Hides the mismatch between 60Hz ticks and the display's frame rate.
-- **Corrections still show:** Blue follows the client's prediction, not server-confirmed states, so a large correction is a visible jump.
-- **Could be tighter:** Blending up to `CurrentTick` would need only one tick of delay.
+- **Corrections glide:** Blue starts each correction from where it was already drawn and closes 95% of the gap within 0.2 seconds. The simulation itself is corrected at once ([ADR-018](adr/adr-018-smooth-corrections.md)).
 
 **Alternative (0-tick extrapolation):**
 ```csharp
@@ -201,7 +200,7 @@ Calculated from the struct sizes, not measured: nothing is sent over a real netw
 |----------|---------|------|
 | Redundant Inputs (3x) | Survives two lost packets in a row, low latency | 1.44 KB/s more input traffic |
 | Unreliable States | Low latency, no HOL blocking | Occasional stale corrections |
-| Interpolation | Smooth visuals | 33ms display lag |
+| Interpolation | Smooth visuals | 17ms display lag |
 | Independent Server | Never stalls waiting for a client | Client resim CPU cost |
 | Optimistic Prediction | Responsive input feel, hides latency | Visible corrections on packet loss |
 | Piggybacked Input ACK | Zero bandwidth overhead | Slight ACK staleness (16.6ms) |

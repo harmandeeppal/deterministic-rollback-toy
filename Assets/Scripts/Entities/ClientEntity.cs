@@ -44,6 +44,12 @@ namespace DeterministicRollback.Entities
         /// <summary>Ticks replayed by the most recent rollback.</summary>
         public int LastRollbackTicks { get; private set; }
 
+        /// <summary>
+        /// Sum of every jump that corrections and rejoins have made in the position to draw. Rendering compares it
+        /// with the last value it saw to smooth the jump out. The simulation never uses it.
+        /// </summary>
+        public Vector2 TotalCorrection { get; private set; }
+
         public event Action OnReconciliationPerformed;
 
         private readonly FixedStepClock _clock = new FixedStepClock();
@@ -196,6 +202,23 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
+        /// Position to draw now: between the last two simulated ticks, so one tick behind the prediction.
+        /// </summary>
+        /// <returns>False if history does not hold both ticks.</returns>
+        public bool TryGetInterpolatedPosition(out Vector2 position)
+        {
+            position = default;
+            if (CurrentTick == 0 || !StateBuffer.Contains(CurrentTick) || !StateBuffer.Contains(CurrentTick - 1))
+            {
+                return false;
+            }
+
+            float alpha = Mathf.Clamp01(Timer / SimulationMath.FixedDeltaTime);
+            position = Vector2.Lerp(StateBuffer[CurrentTick - 1].position, StateBuffer[CurrentTick].position, alpha);
+            return true;
+        }
+
+        /// <summary>
         /// Time accumulated towards the next tick, used for render interpolation.
         /// </summary>
         public float Timer => _clock.Accumulated;
@@ -234,6 +257,8 @@ namespace DeterministicRollback.Entities
         {
             if (!_session.TryStart(welcome.startTick, oneWayMs, CurrentTick, out uint clientStartTick)) return;
 
+            bool wasDrawn = TryGetInterpolatedPosition(out Vector2 drawnBefore);
+
             // Start from the server's state as the best guess; reconciliation corrects it once the server
             // reaches these ticks. Two entries, because rendering interpolates between two states.
             StatePayload state = welcome.startState;
@@ -245,6 +270,8 @@ namespace DeterministicRollback.Entities
             LastServerConfirmedInputTick = welcome.startState.confirmedInputTick;
             CurrentTick = clientStartTick;
             _clock.Reset();
+
+            if (wasDrawn) RecordJumpFrom(drawnBefore);
         }
 
         /// <summary>
@@ -259,8 +286,16 @@ namespace DeterministicRollback.Entities
 
             if (_session.Predates(serverState.tick)) return;
 
+            bool wasDrawn = TryGetInterpolatedPosition(out Vector2 drawnBefore);
             Reconcile(serverState);
+            if (wasDrawn) RecordJumpFrom(drawnBefore);
+
             OnReconciliationPerformed?.Invoke();
+        }
+
+        private void RecordJumpFrom(Vector2 drawnBefore)
+        {
+            if (TryGetInterpolatedPosition(out Vector2 drawnNow)) TotalCorrection += drawnNow - drawnBefore;
         }
 
         private void Reconcile(StatePayload serverState)

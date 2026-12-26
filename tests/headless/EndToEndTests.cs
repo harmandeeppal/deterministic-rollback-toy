@@ -198,10 +198,10 @@ namespace DeterministicRollback.HeadlessTests
             Run(Second);
             var view = new GameObject("view").AddComponent<InterpolatedEntity>();
             view.DebugSetClient(_client);
-            view.LateUpdate();
+            view.Render(Dt);
 
             long before = System.GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++) view.LateUpdate();
+            for (int i = 0; i < 1000; i++) view.Render(Dt);
             long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
 
             Assert.AreEqual(0, allocated);
