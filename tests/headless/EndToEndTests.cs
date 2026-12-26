@@ -103,6 +103,24 @@ namespace DeterministicRollback.HeadlessTests
             Assert.AreEqual(5 * Second, _serverTicksWithInput);
         }
 
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)] // the request is about to arrive, so all of the slow frame looks like latency
+        [TestCase(4)]
+        public void SlowFrameWhileJoining_DoesNotLengthenTheLead(int framesBefore)
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            Run(framesBefore);
+            Time.unscaledTime += 2.3f;
+            Run(5 * Second);
+
+            // 50 ms is 3 ticks, plus 2 spare, plus waiting for the next frame in each direction.
+            Assert.That(_client.CurrentTick - _server.ServerTick, Is.InRange(5u, 7u));
+            Run(5 * Second);
+            Assert.AreEqual(5 * Second, _serverTicksWithInput);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void LostHandshakePacket_IsRetried(bool loseTheRequest)

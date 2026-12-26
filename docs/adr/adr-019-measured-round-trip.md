@@ -21,20 +21,23 @@ Option 3. `JoinRequest.sentAt` holds the client's clock, and the server copies i
 client's clock now, minus that stamp. The two clocks are never compared, so they need not agree.
 
 - While unanswered, the client asks again every 0.5 seconds. Extra answers are ignored.
-- One frame adds at most 0.1 seconds to the measurement. In a browser, Unity's clock jumps by the loading time (about
-  2.3 seconds) just after the first frame, while the client is waiting to join. Counting that started the client 140
-  ticks too far ahead, and a rejoin never moves it back. Hiding the tab does the same.
+- A measurement that includes a frame longer than 0.05 seconds is thrown away, and the client asks again at once.
+  In a browser, slow frames and a jump in Unity's clock (about 2.3 seconds) come just as the client is joining. Counting
+  the jump started the client 140 ticks too far ahead, and a rejoin never moves it back. Hiding the tab does the same.
+- After 1 second without a clean measurement the client accepts any answer, so a slow machine can still join. One frame
+  then adds at most 0.1 seconds.
 
 ## Consequences
 
 - Joining works under packet loss, and the client uses only what a real one could know.
 - The measurement includes time spent waiting for the next frame, so the client may start a tick or two further ahead.
 - The round trip is measured only when joining or rejoining. If latency falls, the client keeps its larger lead.
-- Below 10 frames per second the round trip is underestimated. If inputs then arrive late, the client rejoins.
+- Below 20 frames per second, joining takes about a second longer and the lead is less exact. If inputs then arrive
+  late, the client rejoins.
 
 ## Verification
 
 `JoiningTests` controls the clock and the answers through `IClientConnection`: timing, retries, a slow answer after a
-retry, and a clock jump.
+retry, slow frames, and a machine that is always slow.
 `tests/headless/EndToEndTests.cs` loses each packet in turn, and jumps the clock while joining. The jump was found by
 measuring a trial browser build: no test had covered it.

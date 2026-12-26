@@ -115,7 +115,7 @@ namespace DeterministicRollback.Tests.Editor
         }
 
         [Test]
-        public void ClockJump_IsNotCountedAsLatency()
+        public void AnswerThatIncludesASlowFrame_IsAskedForAgain()
         {
             var connection = new ManualConnection();
             var client = new ClientEntity(connection);
@@ -123,8 +123,29 @@ namespace DeterministicRollback.Tests.Editor
 
             connection.LocalTime = 60f;
             connection.Answer(request: 0, serverTick: 200);
+            Assert.IsFalse(client.HasJoined);
+            Assert.AreEqual(2, connection.Requests.Count, "asks again without waiting");
 
-            Assert.AreEqual(208u, client.CurrentTick); // counted as one 100 ms frame: 6 ticks, plus 2 spare
+            Wait(client, connection, 0.09f);
+            connection.Answer(request: 1, serverTick: 300);
+            Assert.AreEqual(308u, client.CurrentTick); // 90 ms is 6 ticks, plus 2 spare
+        }
+
+        [Test]
+        public void MachineThatIsAlwaysSlow_StillJoins()
+        {
+            var connection = new ManualConnection();
+            var client = new ClientEntity(connection);
+            client.Connect();
+
+            for (int frame = 0; frame < 20 && !client.HasJoined; frame++)
+            {
+                connection.LocalTime += 0.08f; // 12 frames per second
+                connection.Answer(request: connection.Requests.Count - 1, serverTick: 200);
+                client.UpdateWithDelta(0f);
+            }
+
+            Assert.IsTrue(client.HasJoined);
         }
 
         [Test]
