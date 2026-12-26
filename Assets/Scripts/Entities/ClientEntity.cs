@@ -56,6 +56,7 @@ namespace DeterministicRollback.Entities
 
         // Newest server state not yet reconciled; older ones are superseded.
         private StatePayload? _latestServerState;
+        private uint _newestStateTick; // also remembers states already reconciled
 
         private readonly IClientConnection _network;
         private readonly ClientSession _session;
@@ -109,7 +110,7 @@ namespace DeterministicRollback.Entities
             _session.RetryIfUnanswered();
             if (_session.IsWaitingToJoin) return;
 
-            _clock.Add(deltaTime);
+            _clock.Add(_session.Pace(deltaTime, CurrentTick));
 
             PerformReconciliationIfNeeded();
 
@@ -238,10 +239,11 @@ namespace DeterministicRollback.Entities
 
         private void OnStateReceived(StatePayload state)
         {
-            if (!_latestServerState.HasValue || state.tick > _latestServerState.Value.tick)
-            {
-                _latestServerState = state;
-            }
+            // One overtaken on the way knows less than the state we already used, and could undo its correction.
+            if (state.tick <= _newestStateTick) return;
+
+            _newestStateTick = state.tick;
+            _latestServerState = state;
         }
 
         private void OnWelcomeReceived(WelcomePacket welcome)

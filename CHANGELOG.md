@@ -44,6 +44,9 @@ Notable changes, newest first. The project has no numbered releases yet.
   interpolation-delay figures.
 
 ### Fixed
+- After latency rose and fell, the client stayed too far ahead for good. It now runs 10% slow until its lead is right
+  ([ADR-020](docs/adr/adr-020-trim-extra-lead.md)).
+- A server state overtaken on the way could undo a newer correction.
 - Rollback corrections stopped one tick short and never reached the live prediction.
 - Hard snaps were overwritten by old predictions.
 - The first update after a welcome packet threw an exception.
