@@ -16,6 +16,9 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.
 
 ### Changed
+- Join requests and welcomes can be lost like any other packet, and the client asks again every half second.
+- The client measures its delay to the server instead of reading it from the network settings
+  ([ADR-019](docs/adr/adr-019-measured-round-trip.md)).
 - The rendered cube trails the prediction by one tick instead of two, so it is 17 ms more up to date.
 - Tests check results instead of only checking that nothing crashed. Some never called the project's code, and one packet
   loss test could not fail. Duplicates, and allocation checks that measured the whole editor, are gone.

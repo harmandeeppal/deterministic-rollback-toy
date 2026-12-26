@@ -63,7 +63,7 @@ namespace DeterministicRollback.HeadlessTests
         {
             var client = new ClientEntity(_network);
             client.HandleWelcomePacket(
-                new WelcomePacket { startTick = 100, startState = new StatePayload { tick = 99, position = Vector2.one } }, 50f);
+                new WelcomePacket { startTick = 100, startState = new StatePayload { tick = 99, position = Vector2.one } }, 100f);
             uint start = client.CurrentTick;
 
             Assert.DoesNotThrow(() => { for (int i = 0; i < 5; i++) client.UpdateWithDelta(Dt); });

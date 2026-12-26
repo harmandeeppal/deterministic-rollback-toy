@@ -52,5 +52,22 @@ namespace DeterministicRollback.Tests.Editor
             Assert.AreEqual(1, _network.PendingInputCount);
             Assert.AreEqual(1, _network.PendingStateCount);
         }
+
+        [TestCase(0f, 1)]
+        [TestCase(1f, 0)]
+        public void JoinRequestsAndWelcomes_CanBeLost(float loss, int expected)
+        {
+            int requests = 0, welcomes = 0;
+            _network.OnJoinRequested += _ => requests++;
+            _network.OnWelcomeReceived += _ => welcomes++;
+            _network.PacketLossChance = loss;
+
+            _network.SendJoinRequest(new JoinRequest());
+            _network.SendWelcome(new WelcomePacket());
+            _network.ProcessPackets();
+
+            Assert.AreEqual(expected, requests);
+            Assert.AreEqual(expected, welcomes);
+        }
     }
 }

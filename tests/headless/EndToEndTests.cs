@@ -88,6 +88,23 @@ namespace DeterministicRollback.HeadlessTests
             Assert.Greater(_client.CurrentTick, _server.ServerTick);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LostHandshakePacket_IsRetried(bool loseTheRequest)
+        {
+            SetNetwork(100f, loseTheRequest ? 1f : 0f);
+            _client.Connect();
+            SetNetwork(100f, 1f); // a request already on its way still arrives, but its answer is lost
+            Run(10);
+            SetNetwork(100f, 0f);
+
+            Run(10);
+            Assert.IsFalse(_client.HasJoined, "the first attempt should have failed");
+
+            Run(Second);
+            Assert.IsTrue(_client.HasJoined);
+        }
+
         [TestCase(0f)]
         [TestCase(50f)]
         [TestCase(200f)]
