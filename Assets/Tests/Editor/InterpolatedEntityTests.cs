@@ -114,8 +114,10 @@ namespace DeterministicRollback.Tests.Editor
             var interp = go.AddComponent<InterpolatedEntity>();
             interp.DebugSetClient(client);
 
-            // Should not throw
+            interp.transform.position = new Vector3(7f, 0f, 0f);
             interp.LateUpdate();
+
+            Assert.AreEqual(7f, interp.transform.position.x, "must stay put until there are two states");
 
             UnityEngine.Object.DestroyImmediate(go);
         }
