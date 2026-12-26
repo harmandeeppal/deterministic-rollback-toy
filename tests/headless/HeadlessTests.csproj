@@ -28,8 +28,8 @@
     <Compile Include="../../Assets/Scripts/Networking/*.cs" LinkBase="Networking" />
     <Compile Include="../../Assets/Scripts/Entities/*.cs" LinkBase="Entities" />
     <Compile Include="../../Assets/Scripts/DebugTools/PredictionErrorHistory.cs" LinkBase="DebugTools" />
-    <!-- Every EditMode test except those for editor gizmos also runs here. -->
-    <Compile Include="../../Assets/Tests/Editor/*.cs" Exclude="../../Assets/Tests/Editor/DebugCubesTests.cs" LinkBase="EditMode" />
+    <!-- Every EditMode test also runs here, except those that need UNITY_EDITOR. -->
+    <Compile Include="../../Assets/Tests/Editor/*.cs" LinkBase="EditMode" />
     <!-- PlayMode tests that never wait for a frame. -->
     <Compile Include="../../Assets/Tests/PlayMode/DemoControlsTests.cs" LinkBase="PlayMode" />
   </ItemGroup>

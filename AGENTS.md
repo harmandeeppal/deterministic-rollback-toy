@@ -15,8 +15,6 @@ clear code and honest documentation matter as much as features. Start with [READ
 | `tests/headless` | Compiles the real source against `UnityStubs.cs`, so most tests run without Unity |
 | `docs` | [Design notes](docs/design-notes.md), [decisions](docs/adr/), [known debt](docs/technical-debt.md), [Unity CI](docs/unity-ci-setup.md) |
 
-Ignore `AgenticDevelopment/`. It holds planning notes from January 2026 that no longer match the code.
-
 ## Commands
 
 Both need the .NET 10 SDK, not Unity:

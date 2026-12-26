@@ -23,6 +23,7 @@ Notable changes, newest first. The project has no numbered releases yet.
   an underscore, though it cannot detect all-capitals names. Counters other code only reads can no longer be set.
 - `ClientEntityBehaviour` and `InterpolatedEntity` moved to the `DeterministicRollback.Entities` namespace.
 - Removed Unity's unused AI and multiplayer-centre packages.
+- Removed `DebugCubes` and its 8 tests, `GCVerificationUI`, and the January planning notes. The demo used none of them.
 - Pull requests need the Unity suites to pass, as well as the simulation tests. The browser demo is built only on `main`.
 - Latency and packet loss are set only on `FakeNetworkPipe`. The `latencyMs` and `lossChance` fields on
   `ClientEntity`, `ClientEntityBehaviour` and `ServerEntity` are gone.
