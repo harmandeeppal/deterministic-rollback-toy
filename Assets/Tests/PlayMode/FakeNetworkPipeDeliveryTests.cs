@@ -11,13 +11,11 @@ namespace DeterministicRollback.Tests.PlayMode
     public class FakeNetworkPipeDeliveryTests
     {
         private FakeNetworkPipe _network;
-        private float _testStartTime;
 
         [SetUp]
         public void Setup()
         {
             _network = new FakeNetworkPipe();
-            _testStartTime = Time.realtimeSinceStartup;
             Time.timeScale = 1f;
         }
 
@@ -105,10 +103,9 @@ namespace DeterministicRollback.Tests.PlayMode
                 _network.SendInput(testBatch, 10f, 1.0f);
             }
 
-            // Manually process packets
+            // Process after the latency has passed, when anything not dropped would arrive
+            yield return new WaitForSecondsRealtime(0.1f);
             _network.ProcessPackets();
-
-            yield return new WaitForSeconds(0.1f);
 
             // All packets should be dropped
             Assert.AreEqual(0, receivedCount, "All packets should be lost with 100% loss rate");

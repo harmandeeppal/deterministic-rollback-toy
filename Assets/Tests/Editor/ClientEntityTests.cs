@@ -1,6 +1,6 @@
-using System;
 using NUnit.Framework;
 using UnityEngine;
+using DeterministicRollback.Core;
 using DeterministicRollback.Entities;
 using DeterministicRollback.Networking;
 
@@ -65,37 +65,29 @@ namespace DeterministicRollback.Tests.Editor
         }
 
         [Test]
-        public void ClientEntity_SendsBatchesToNetwork()
+        public void ClientEntity_SendsEachInputWithTheTwoBefore()
         {
             var client = new ClientEntity(_network);
             int received = 0;
-            _network.OnInputBatchReceived += (batch) => received++;
+            InputBatch last = default;
+            _network.OnInputBatchReceived += batch =>
+            {
+                received++;
+                last = batch;
+            };
 
-            // Run a few ticks
             for (int i = 0; i < 10; i++)
             {
                 client.UpdateWithDelta(1f / 60f);
-                // Process pending packets immediately (simulated network)
                 _network.ProcessPackets();
             }
 
-            Assert.Greater(received, 0);
+            Assert.AreEqual(10, received);
+            Assert.AreEqual(3, last.count);
+            Assert.AreEqual(10u, last.i0.tick);
+            Assert.AreEqual(9u, last.i1.tick);
+            Assert.AreEqual(8u, last.i2.tick);
         }
-
-#if UNITY_EDITOR
-        [Test]
-        public void ClientEntity_ZeroGC_PerTick()
-        {
-            // Verify per-tick Update does not allocate memory in hot path
-            long allocBefore = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-
-            var client = new ClientEntity(_network);
-            client.UpdateWithDelta(1f / 60f);
-
-            long allocAfter = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-            Assert.AreEqual(0L, allocAfter - allocBefore, "Per-tick Update allocated GC memory");
-        }
-#endif
 
         [Test]
         public void ClientEntity_SpiralGuard_PreservesAccumulator()

@@ -1,7 +1,5 @@
-using System.Collections;
 using NUnit.Framework;
 using UnityEngine.TestTools.Constraints;
-using UnityEngine.TestTools;
 using UnityEngine;
 using DeterministicRollback.Core;
 using DeterministicRollback.Entities;
@@ -58,119 +56,23 @@ namespace DeterministicRollback.Tests.PlayMode
             Assert.Greater(corrections, 0, "server states should have reached the client");
         }
 
-        /// <summary>
-        /// Verify SimulationMath.Integrate is zero-allocation (pure value types).
-        /// </summary>
+        /// <summary>With every packet lost, both sides keep running and neither hears the other.</summary>
         [Test]
-        public void SimulationMath_Integrate_IsZeroAllocation()
+        public void StressTest_100PercentLoss_BothSidesRunAlone()
         {
-            // Baseline
-            System.GC.Collect();
-            System.GC.WaitForPendingFinalizers();
-            System.GC.Collect();
-            long before = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-
-            // Execute hot path 1000 times
-            StatePayload state = new StatePayload { position = Vector2.zero, velocity = Vector2.zero, tick = 0 };
-            InputPayload input = new InputPayload { tick = 1, inputVector = Vector2.right };
-
-            for (int i = 0; i < 1000; i++)
-            {
-                input.tick = (uint)i;
-                SimulationMath.Integrate(ref state, ref input);
-            }
-
-            // Measure
-            long after = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-            long delta = after - before;
-
-            Debug.Log($"[SimulationMath] 1000 iterations: {delta} bytes allocated");
-
-            // Pure value types should produce zero allocations
-            Assert.AreEqual(0, delta, "SimulationMath.Integrate must be zero-allocation");
-        }
-
-        /// <summary>
-        /// Negative Test: Verify no crash when zero ticks simulated (edge case).
-        /// Given: Entities initialized but UpdateWithDelta never called
-        /// When: Measuring memory before/after
-        /// Then: No crash, no exceptions
-        /// </summary>
-        [Test]
-        public void StressTest_ZeroTicks_DoesNotCrash()
-        {
-            // Arrange
-            long memoryBefore = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-
-            // Act: No simulation, just measure
-            _network.ProcessPackets();
-
-            // Assert: No crash, measurement succeeds
-            long memoryAfter = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-            long delta = memoryAfter - memoryBefore;
-
-            Debug.Log($"[Negative] Zero ticks: {delta} bytes allocated (framework overhead only)");
-            Assert.Pass("Zero ticks edge case handled correctly");
-        }
-
-        /// <summary>
-        /// Negative Test: Verify system handles 100% packet loss without crash.
-        /// Given: 100% packet loss configured
-        /// When: Simulating 60 ticks
-        /// Then: No crash, server runs independently, client never reconciles
-        /// </summary>
-        [UnityTest]
-        public IEnumerator StressTest_100PercentPacketLoss_DoesNotCrash()
-        {
-            // Arrange: Extreme packet loss
-            _network.PacketLossChance = 1.0f; // 100% loss
-
+            _network.LatencyMs = 0f; // anything not dropped would arrive at once
+            _network.PacketLossChance = 1f;
             _client.InputProvider = () => Vector2.right;
+            bool heardServer = false;
+            _client.OnReconciliationPerformed += () => heardServer = true;
+            uint serverStart = _server.ServerTick;
 
-            // Act: Simulate 60 ticks (1 second)
-            for (int i = 0; i < 60; i++)
-            {
-                _client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-                _server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-                _network.ProcessPackets();
+            SimulateTicks(60);
 
-                if (i % 20 == 0) yield return null;
-            }
-
-            // Assert: Both entities still ticking independently
-            Assert.Greater(_client.CurrentTick, 0u, "Client should have simulated ticks");
-            Assert.Greater(_server.ServerTick, 0u, "Server should have simulated ticks");
-
-            Debug.Log("[Negative] 100% packet loss: Client and server survived independently");
-            Assert.Pass("Extreme packet loss handled gracefully");
-        }
-
-        /// <summary>
-        /// Negative Test: Verify profiling code runs correctly even without active profiler.
-        /// Given: Profiler.BeginSample/EndSample calls in hot paths
-        /// When: Running simulation (profiler may or may not be recording)
-        /// Then: No crash, simulation proceeds normally
-        /// </summary>
-        [Test]
-        public void Profiler_SamplingDisabled_SimulationStillWorks()
-        {
-            // Arrange
-            _client.InputProvider = () => Vector2.up;
-
-            // Act: Simulate 10 ticks (profiler recording state is undefined in tests)
-            for (int i = 0; i < 10; i++)
-            {
-                _client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-                _server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-                _network.ProcessPackets();
-            }
-
-            // Assert: Simulation advanced correctly
-            Assert.AreEqual(10u, _client.CurrentTick, "Client should reach tick 10");
-            Assert.Greater(_server.ServerTick, 0u, "Server should have advanced");
-
-            Debug.Log("[Negative] Profiler sampling (enabled or disabled): Simulation unaffected");
-            Assert.Pass("Profiling code does not interfere with simulation");
+            Assert.AreEqual(60u, _client.CurrentTick);
+            Assert.AreEqual(60u, _server.ServerTick - serverStart);
+            Assert.IsFalse(heardServer);
+            Assert.AreEqual(0u, _server.LastConfirmedInputTick);
         }
     }
 }

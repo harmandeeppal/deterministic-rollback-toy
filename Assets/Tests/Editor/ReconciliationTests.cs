@@ -9,140 +9,111 @@ namespace DeterministicRollback.Tests.Editor
     /// <summary>Correcting the client when the server disagrees.</summary>
     public class ReconciliationTests
     {
+        private const float Dt = SimulationMath.FixedDeltaTime;
+
         private FakeNetworkPipe _network;
+        private ClientEntity _client;
 
         [SetUp]
         public void SetUp()
         {
             _network = new FakeNetworkPipe();
+            _client = new ClientEntity(_network) { InputProvider = () => Vector2.right };
         }
 
         [Test]
-        public void Reconciliation_SmallCorrection_AppliesAndResimulates()
+        public void WrongPrediction_IsReplayedUpToTheCurrentTick()
         {
-            var client = new ClientEntity(_network);
-            client.InputProvider = () => Vector2.right; // deterministic movement
+            Run(60);
+            float predicted = _client.GetState(60).position.x;
 
-            // Simulate client 60 ticks ahead
-            for (int i = 0; i < 60; i++)
-            {
-                client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-            }
+            _client.DebugInjectServerState(ServerState(tick: 30, offset: 5f));
 
-            // Sanity: client has state for tick 30
-            Assert.IsTrue(client.GetState(30).tick == 30);
+            // Same inputs from a start 5 units over must end 5 units over.
+            Assert.AreEqual(predicted + 5f, _client.GetState(60).position.x, 0.001f);
+            Assert.AreEqual(60u, _client.CurrentTick);
+            Assert.AreEqual(1, _client.RollbackCount);
+            Assert.AreEqual(30, _client.LastRollbackTicks);
+        }
 
-            // Server authoritative correction at tick 30 (different position)
-            var correction = new StatePayload { tick = 30u, position = new Vector2(5f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
+        [TestCase(0f, 0)]
+        [TestCase(0.005f, 0)]
+        [TestCase(0.02f, 1)]
+        public void OnlyErrorsBeyondTheTolerance_CauseARollback(float offset, int expectedRollbacks)
+        {
+            Run(60);
 
-            bool reconciled = false;
-            client.OnReconciliationPerformed += () => reconciled = true;
+            _client.DebugInjectServerState(ServerState(tick: 30, offset));
 
-            // Inject authoritative state directly into client (test helper) to avoid timing issues
-            client.DebugInjectServerState(correction);
-            // Allow one simulation tick to finalize resimulation and state writes
-            client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-
-            Assert.IsTrue(reconciled, "Reconciliation should have been performed");
-            var corrected = client.GetState(30u);
-            Assert.AreEqual(5f, corrected.position.x, 0.0001f);
+            Assert.AreEqual(expectedRollbacks, _client.RollbackCount);
         }
 
         [Test]
-        public void Reconciliation_HardSnap()
+        public void ForcedDesync_IsCorrectedOverTheNetwork()
         {
-            var client = new ClientEntity(_network);
-            client.InputProvider = () => Vector2.right;
-
-            // Simulate client well beyond MaxResimulationTicks to force hard snap
-            for (int i = 0; i < 400; i++)
-            {
-                client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-            }
-
-            uint oldTick = client.CurrentTick;
-
-            // Ancient server state (too old to reconcile)
-            var ancient = new StatePayload { tick = 1u, position = new Vector2(100f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
-
-            // Send ancient correction via network pipe
-            _network.SendState(ancient, latencyMs: 0f, lossChance: 0f);
-
-            // Process packets immediately (no latency)
-            _network.ProcessPackets();
-
-            // Trigger reconciliation
-            client.UpdateWithDelta(0f);
-
-            Assert.Greater(client.CurrentTick, 1u);
-            Assert.Less(client.CurrentTick, oldTick, "Hard snap should move client back but not crash");
-        }
-
-        [Test]
-        public void Reconciliation_ServerEmitCorrection_Applies()
-        {
-            var client = new ClientEntity(_network);
-            client.InputProvider = () => Vector2.right;
-
+            _client.InputProvider = () => Vector2.zero;
             var server = new ServerEntity(_network);
+            Run(20);
 
-            // Simulate server enough ticks so its current state tick is > 30
-            for (int i = 0; i < 40; i++) server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-            for (int i = 0; i < 60; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-
-            // Create a correction at tick 30
-            var correction = new StatePayload { tick = 30u, position = new Vector2(7f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
-
-            bool reconciled = false;
-            client.OnReconciliationPerformed += () => reconciled = true;
-
-            // Ensure client is subscribed to network events
-            client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-
-            // Inject authoritative state directly into client (test helper) to avoid timing issues
-            client.DebugInjectServerState(correction);
-            // Allow one simulation tick to finalize resimulation and state writes
-            client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-
-            Assert.IsTrue(reconciled);
-            var corrected = client.GetState(30u);
-            Assert.AreEqual(7f, corrected.position.x, 0.0001f);
-        }
-
-        [Test]
-        public void Reconciliation_BufferWrap_Safe()
-        {
-            // Ensure writing a correction near buffer wrap does not throw
-            var rb = new RingBuffer<StatePayload>(4096);
-            uint nearWrapTick = 4095u + 65536u; // large tick ensuring modulo wrap
-            var corrected = new StatePayload { tick = nearWrapTick, position = Vector2.one, velocity = Vector2.zero, confirmedInputTick = 0 };
-
-            // Write should not throw and read should return same data
-            rb[nearWrapTick] = corrected;
-            Assert.IsTrue(rb.Contains(nearWrapTick));
-            var read = rb[nearWrapTick];
-            Assert.AreEqual(corrected.position, read.position);
-        }
-
-        [Test]
-        public void Reconciliation_NonApplicableCorrection_Ignored()
-        {
-            // If a server correction refers to a tick older than buffer history, client must hard-snap or ignore safely
-            var client = new ClientEntity(_network);
-
-            // Simulate small number of ticks
-            for (int i = 0; i < 10; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-
-            // Correction for a tick far in the past (outside buffer range)
-            var ancient = new StatePayload { tick = 1u, position = Vector2.zero, velocity = Vector2.zero, confirmedInputTick = 0 };
-
-            // Should not throw; after reconciliation CurrentTick should be > 1
-            // Send ancient correction via network pipe
-            _network.SendState(ancient, latencyMs: 0f, lossChance: 0f);
+            server.ForceDesync();
+            for (int i = 0; i < 10; i++) server.UpdateWithDelta(Dt);
             _network.ProcessPackets();
-            client.UpdateWithDelta(0f);
+            _client.UpdateWithDelta(0f);
 
-            Assert.Greater(client.CurrentTick, 1u);
+            Assert.AreEqual(1f, _client.GetState(20).position.x, 0.001f);
+            Assert.AreEqual(1, _client.RollbackCount);
+        }
+
+        [Test]
+        public void StateTooOldToReplay_SnapsToTheServer()
+        {
+            Run((int)ClientEntity.MaxResimulationTicks + 100);
+
+            _client.DebugInjectServerState(ServerState(tick: 1, offset: 100f));
+
+            Assert.AreEqual(2u, _client.CurrentTick, "continues one tick after the server state");
+            Assert.AreEqual(100f, _client.GetState(2).position.x, 0.1f);
+            Assert.AreEqual(0, _client.RollbackCount, "a snap is not a rollback");
+        }
+
+        [Test]
+        public void StateFromBeforeJoining_IsIgnored()
+        {
+            var state = new StatePayload { tick = 200, position = new Vector2(3f, 0f) };
+            _client.HandleWelcomePacket(new WelcomePacket { startTick = 200, startState = state }, oneWayMs: 50f);
+            uint tick = _client.CurrentTick;
+
+            _client.DebugInjectServerState(new StatePayload { tick = 150, position = new Vector2(9f, 0f) });
+
+            Assert.AreEqual(tick, _client.CurrentTick);
+            Assert.AreEqual(3f, _client.GetState(tick).position.x);
+        }
+
+        [Test]
+        public void Replay_WorksAcrossTheEndOfTheBuffer()
+        {
+            int ticks = (int)ClientEntity.BufferSize + 10;
+            Run(ticks);
+            float predicted = _client.GetState((uint)ticks).position.x;
+
+            _client.DebugInjectServerState(ServerState(tick: ClientEntity.BufferSize - 10, offset: 5f));
+
+            Assert.AreEqual(1, _client.RollbackCount);
+            Assert.AreEqual(20, _client.LastRollbackTicks);
+            Assert.AreEqual(predicted + 5f, _client.GetState((uint)ticks).position.x, 0.01f);
+        }
+
+        private void Run(int ticks)
+        {
+            for (int i = 0; i < ticks; i++) _client.UpdateWithDelta(Dt);
+        }
+
+        /// <summary>What the client predicted for a tick, moved sideways.</summary>
+        private StatePayload ServerState(uint tick, float offset)
+        {
+            StatePayload state = _client.GetState(tick);
+            state.position += new Vector2(offset, 0f);
+            return state;
         }
     }
 }

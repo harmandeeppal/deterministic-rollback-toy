@@ -115,41 +115,13 @@ namespace DeterministicRollback.Tests.PlayMode
         }
 
         /// <summary>
-        /// Test: FakeNetworkPipe clamps invalid latency/loss values.
-        /// Given: FakeNetworkPipe instance
-        /// When: Setting extreme/invalid values
-        /// Then: Values are clamped to safe bounds without crashes
-        /// </summary>
-        [Test]
-        public void NetworkPipe_ClampsInvalidValues()
-        {
-            // Arrange
-            // Act & Assert: Test boundary clamping
-            _network.LatencyMs = -999f;
-            Assert.AreEqual(0f, _network.LatencyMs, 0.001f, "Negative latency should clamp to 0");
-
-            _network.LatencyMs = 999999f;
-            Assert.AreEqual(5000f, _network.LatencyMs, 0.001f, "Extreme latency should clamp to 5000ms");
-
-            _network.PacketLossChance = -10f;
-            Assert.AreEqual(0f, _network.PacketLossChance, 0.001f, "Negative loss should clamp to 0");
-
-            _network.PacketLossChance = 10f; // 1000%
-            Assert.AreEqual(1.0f, _network.PacketLossChance, 0.001f, "Extreme loss should clamp to 100%");
-
-            // Act: Send a packet with clamped values (should not crash)
-            var batch = new InputBatch { count = 1, i0 = new InputPayload { tick = 1 } };
-            Assert.DoesNotThrow(() => _network.SendInput(batch, 0f, 0f));
-        }
-
-        /// <summary>
-        /// Test: ForceDesync on ServerEntity does not crash.
+        /// Test: ForceDesync teleports the server.
         /// Given: ServerEntity initialized
         /// When: Calling ForceDesync()
         /// Then: Position changes without exceptions
         /// </summary>
         [Test]
-        public void ForceDesync_DoesNotCrash()
+        public void ForceDesync_MovesTheServerByOneUnit()
         {
             // Arrange
             var server = new ServerEntity(_network);
@@ -169,10 +141,10 @@ namespace DeterministicRollback.Tests.PlayMode
         /// Test: Auto-Move toggle can be switched mid-simulation.
         /// Given: ClientEntity running with Auto-Move enabled
         /// When: Toggling UseAutoMove during simulation
-        /// Then: Input source switches correctly without crashes
+        /// Then: Later ticks use InputProvider
         /// </summary>
         [Test]
-        public void AutoMove_ToggleMidSimulation_DoesNotCrash()
+        public void AutoMove_TurnedOffMidSimulation_ReturnsToManualInput()
         {
             // Arrange
             var client = new ClientEntity(_network);
@@ -199,6 +171,8 @@ namespace DeterministicRollback.Tests.PlayMode
 
             // Assert: Should have 20 total ticks
             Assert.AreEqual(20u, client.CurrentTick, "Should have simulated 20 ticks total");
+            Assert.AreNotEqual(Vector2.zero, client.InputBuffer[10].inputVector, "Auto-Move was on");
+            Assert.AreEqual(Vector2.zero, client.InputBuffer[20].inputVector, "Auto-Move was off");
         }
     }
 }

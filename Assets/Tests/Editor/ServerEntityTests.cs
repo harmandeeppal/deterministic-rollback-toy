@@ -48,19 +48,22 @@ namespace DeterministicRollback.Tests.Editor
         }
 
         [Test]
-        public void ServerEntity_InputPrediction()
+        public void ServerEntity_MissingInput_RepeatsThePreviousOneOnce()
         {
             var server = new ServerEntity(_network);
-
-            var batch = new InputBatch { i0 = new InputPayload { tick = 10, inputVector = Vector2.right }, count = 1 };
+            var batch = new InputBatch { i0 = new InputPayload { tick = 1, inputVector = Vector2.right }, count = 1 };
             _network.SendInput(batch, 0f, 0f);
             _network.ProcessPackets();
-            _network.ProcessPackets();
 
-            // Simulate 15 ticks
-            for (int i = 0; i < 15; i++) server.UpdateWithDelta(1f / 60f);
+            server.UpdateWithDelta(1f / 60f);
+            float oneStep = server.CurrentState.velocity.x;
+            Assert.Greater(oneStep, 0f);
 
-            Assert.Greater(server.ServerTick, 10u);
+            server.UpdateWithDelta(1f / 60f); // tick 2 is missing: repeat tick 1
+            Assert.AreEqual(2f * oneStep, server.CurrentState.velocity.x, 0.0001f);
+
+            server.UpdateWithDelta(1f / 60f); // tick 3 is missing, and so is tick 2: no input
+            Assert.AreEqual(2f * oneStep, server.CurrentState.velocity.x, 0.0001f);
         }
 
         [Test]
@@ -84,19 +87,6 @@ namespace DeterministicRollback.Tests.Editor
         }
 
         [Test]
-        public void ServerEntity_ZeroGC_PerTick()
-        {
-            var server = new ServerEntity(_network);
-
-            long before = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-            for (int i = 0; i < 100; i++) server.UpdateWithDelta(1f / 60f);
-            long after = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
-
-            // Allow small noise, but ensure no large allocations in hot path
-            Assert.IsTrue(after - before < 1024);
-        }
-
-        [Test]
         public void ServerEntity_SpiralGuard_PreservesAccumulator()
         {
             var server = new ServerEntity(_network);
@@ -104,8 +94,7 @@ namespace DeterministicRollback.Tests.Editor
             // Provide a huge delta that would require > MaxTicksPerFrame
             server.UpdateWithDelta(1.0f); // 1 second ~ 60 ticks
 
-            // Should have processed at most MaxTicksPerFrame ticks
-            Assert.LessOrEqual(server.TicksProcessed, FixedStepClock.MaxTicksPerFrame);
+            Assert.AreEqual(FixedStepClock.MaxTicksPerFrame, server.TicksProcessed);
 
             // Timer should not be reset to zero (some backlog remains)
             Assert.Greater(server.Timer, 0f);

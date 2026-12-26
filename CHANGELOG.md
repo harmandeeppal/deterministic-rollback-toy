@@ -15,6 +15,8 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.
 
 ### Changed
+- Tests check results instead of only checking that nothing crashed. Some never called the project's code, and one packet
+  loss test could not fail. Duplicates, and allocation checks that measured the whole editor, are gone.
 - The simulated network is an ordinary object passed to the client and server, not a global one, so several sessions can
   run side by side. Each side sees only its own connection ([ADR-017](docs/adr/adr-017-network-passed-in.md)).
 - `ServerEntity` is a plain class with a `ServerEntityBehaviour` wrapper, matching the client.
