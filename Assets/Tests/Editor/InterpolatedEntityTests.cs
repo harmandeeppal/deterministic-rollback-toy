@@ -5,17 +5,25 @@ using UnityEngine.TestTools;
 using UnityEngine;
 using DeterministicRollback.Core;
 using DeterministicRollback.Entities;
+using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.Editor
 {
     /// <summary>Smooth rendering between ticks, and what happens when history is missing.</summary>
     public class InterpolatedEntityTests
     {
+        private FakeNetworkPipe _network;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _network = new FakeNetworkPipe();
+        }
+
         [Test]
         public void Interpolation_Smooth()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             // Write two sequential states
             var s0 = new StatePayload { tick = 0u, position = new Vector2(0f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
@@ -42,8 +50,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Interpolation_AlphaBounds()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             var s0 = new StatePayload { tick = 0u, position = new Vector2(0f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
             var s1 = new StatePayload { tick = 1u, position = new Vector2(10f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
@@ -72,8 +79,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Interpolation_BufferMissFallback()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             // Only have renderTick-1 state
             var s0 = new StatePayload { tick = 0u, position = new Vector2(2f, 0f), velocity = new Vector2(1f, 0f), confirmedInputTick = 0 };
@@ -100,8 +106,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Interpolation_EarlyReturn()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             client.DebugSetCurrentTick(1); // not enough history
 
@@ -118,8 +123,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Interpolation_WraparoundBufferIndices()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             uint a = ClientEntity.BufferSize - 1u;
             uint b = a + 1u; // wraps to buffer boundary
@@ -148,8 +152,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Interpolation_ExtrapolationToggle()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             var s0 = new StatePayload { tick = 2u, position = new Vector2(0f, 0f), velocity = new Vector2(1f, 0f), confirmedInputTick = 0 };
             client.StateBuffer[2] = s0;
@@ -180,8 +183,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Interpolation_HardSnapImmediate()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             // Simulate some progressed tick
             client.DebugSetCurrentTick(10);
@@ -212,8 +214,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Interpolation_ZeroGCLateUpdate()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             var s0 = new StatePayload { tick = 0u, position = new Vector2(0f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
             var s1 = new StatePayload { tick = 1u, position = new Vector2(10f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };

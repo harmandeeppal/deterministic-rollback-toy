@@ -9,20 +9,20 @@ namespace DeterministicRollback.Tests.Editor
     /// <summary>The server's fixed-step loop and input handling.</summary>
     public class ServerEntityTests
     {
+        private FakeNetworkPipe _network;
+
         [SetUp]
         public void SetUp()
         {
             // Ensure FakeNetworkPipe is clean and time is running
-            FakeNetworkPipe.Clear();
+            _network = new FakeNetworkPipe();
             Time.timeScale = 1f;
         }
 
         [Test]
         public void ServerEntity_TickRate()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             uint initial = server.ServerTick;
             for (int i = 0; i < 6000; i++)
@@ -31,74 +31,62 @@ namespace DeterministicRollback.Tests.Editor
             }
 
             Assert.AreEqual(6000u, server.ServerTick - initial);
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
         public void ServerEntity_ReceiveInputBatch()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             var batch = new InputBatch { i0 = new InputPayload { tick = 5, inputVector = Vector2.right }, count = 1 };
-            FakeNetworkPipe.SendInput(batch, 0f, 0f);
+            _network.SendInput(batch, 0f, 0f);
             // Deliver immediately in EditMode tests (run twice to avoid timing flakiness)
-            FakeNetworkPipe.ProcessPackets();
-            FakeNetworkPipe.ProcessPackets();
+            _network.ProcessPackets();
+            _network.ProcessPackets();
 
             Assert.IsTrue(server.ServerInputBuffer.Contains(5));
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
         public void ServerEntity_InputPrediction()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             var batch = new InputBatch { i0 = new InputPayload { tick = 10, inputVector = Vector2.right }, count = 1 };
-            FakeNetworkPipe.SendInput(batch, 0f, 0f);
-            FakeNetworkPipe.ProcessPackets();
-            FakeNetworkPipe.ProcessPackets();
+            _network.SendInput(batch, 0f, 0f);
+            _network.ProcessPackets();
+            _network.ProcessPackets();
 
             // Simulate 15 ticks
             for (int i = 0; i < 15; i++) server.UpdateWithDelta(1f / 60f);
 
             Assert.Greater(server.ServerTick, 10u);
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
         public void ServerEntity_InputConfirmation()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             var batch1 = new InputBatch { i0 = new InputPayload { tick = 5, inputVector = Vector2.right }, count = 1 };
             var batch2 = new InputBatch { i0 = new InputPayload { tick = 7, inputVector = Vector2.right }, count = 1 };
             var batch3 = new InputBatch { i0 = new InputPayload { tick = 9, inputVector = Vector2.right }, count = 1 };
 
-            FakeNetworkPipe.SendInput(batch1, 0f, 0f);
-            FakeNetworkPipe.SendInput(batch2, 0f, 0f);
-            FakeNetworkPipe.SendInput(batch3, 0f, 0f);
-            FakeNetworkPipe.ProcessPackets();
+            _network.SendInput(batch1, 0f, 0f);
+            _network.SendInput(batch2, 0f, 0f);
+            _network.SendInput(batch3, 0f, 0f);
+            _network.ProcessPackets();
 
             // Process a few ticks to let server apply confirmations
             for (int i = 0; i < 5; i++) server.UpdateWithDelta(1f / 60f);
 
             Assert.AreEqual(9u, server.LastConfirmedInputTick);
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
         public void ServerEntity_ZeroGC_PerTick()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             long before = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             for (int i = 0; i < 100; i++) server.UpdateWithDelta(1f / 60f);
@@ -106,16 +94,12 @@ namespace DeterministicRollback.Tests.Editor
 
             // Allow small noise, but ensure no large allocations in hot path
             Assert.IsTrue(after - before < 1024);
-
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
         public void ServerEntity_SpiralGuard_PreservesAccumulator()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             // Provide a huge delta that would require > MaxTicksPerFrame
             server.UpdateWithDelta(1.0f); // 1 second ~ 60 ticks
@@ -125,65 +109,54 @@ namespace DeterministicRollback.Tests.Editor
 
             // Timer should not be reset to zero (some backlog remains)
             Assert.Greater(server.Timer, 0f);
-
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
         public void ServerEntity_InputBuffer_RejectsOldTicks()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             // Attempt to insert an old tick (less than serverTick)
             var oldInput = new InputPayload { tick = 0, inputVector = Vector2.right };
             // Simulate receiving directly via event
             var batch = new InputBatch { i0 = oldInput, count = 1 };
-            FakeNetworkPipe.SendInput(batch, 0f, 0f);
-            FakeNetworkPipe.ProcessPackets();
-            FakeNetworkPipe.ProcessPackets();
+            _network.SendInput(batch, 0f, 0f);
+            _network.ProcessPackets();
+            _network.ProcessPackets();
 
             Assert.IsFalse(server.ServerInputBuffer.Contains(0));
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
         public void ServerEntity_InputBuffer_RejectsFutureTicks()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             // Insert a tick far in the future (beyond buffer capacity)
             var futureInput = new InputPayload { tick = server.ServerTick + 5000, inputVector = Vector2.right };
             var batch = new InputBatch { i0 = futureInput, count = 1 };
-            FakeNetworkPipe.SendInput(batch, 0f, 0f);
-            FakeNetworkPipe.ProcessPackets();
+            _network.SendInput(batch, 0f, 0f);
+            _network.ProcessPackets();
 
             Assert.IsFalse(server.ServerInputBuffer.Contains(futureInput.tick));
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
         public void ServerEntity_ConfirmedInputTick_NeverDecreases()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             var batch1 = new InputBatch { i0 = new InputPayload { tick = 5 }, count = 1 };
             var batch2 = new InputBatch { i0 = new InputPayload { tick = 3 }, count = 1 };
 
-            FakeNetworkPipe.SendInput(batch1, 0f, 0f);
-            FakeNetworkPipe.SendInput(batch2, 0f, 0f);
-            FakeNetworkPipe.ProcessPackets();
+            _network.SendInput(batch1, 0f, 0f);
+            _network.SendInput(batch2, 0f, 0f);
+            _network.ProcessPackets();
 
             // Process a few ticks to update LastConfirmedInputTick
             for (int i = 0; i < 3; i++) server.UpdateWithDelta(1f / 60f);
 
             Assert.GreaterOrEqual(server.LastConfirmedInputTick, 5u);
-            UnityEngine.Object.DestroyImmediate(go);
         }
     }
 }

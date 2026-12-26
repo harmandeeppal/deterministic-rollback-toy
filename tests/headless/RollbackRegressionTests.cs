@@ -6,22 +6,23 @@ using UnityEngine;
 
 namespace DeterministicRollback.HeadlessTests
 {
-    /// <summary>Single-component regressions. Uses only API that existed before the fixes.</summary>
+    /// <summary>Single-component regressions.</summary>
     public class RollbackRegressionTests
     {
+        private FakeNetworkPipe _network;
         private const float Dt = SimulationMath.FixedDeltaTime;
 
         [SetUp]
         public void SetUp()
         {
-            FakeNetworkPipe.Clear();
+            _network = new FakeNetworkPipe();
             Time.unscaledTime = 0f;
         }
 
         [Test]
         public void Correction_ReachesTheCurrentTick()
         {
-            var client = new ClientEntity();
+            var client = new ClientEntity(_network);
             for (int i = 0; i < 60; i++) client.UpdateWithDelta(Dt);
 
             client.DebugInjectServerState(new StatePayload { tick = 30, position = new Vector2(5f, 0f) });
@@ -35,7 +36,7 @@ namespace DeterministicRollback.HeadlessTests
         [TestCase(60u)]
         public void Correction_NextToTheCurrentTick_IsApplied(uint serverTick)
         {
-            var client = new ClientEntity();
+            var client = new ClientEntity(_network);
             for (int i = 0; i < 60; i++) client.UpdateWithDelta(Dt);
 
             client.DebugInjectServerState(new StatePayload { tick = serverTick, position = new Vector2(5f, 0f) });
@@ -46,7 +47,7 @@ namespace DeterministicRollback.HeadlessTests
         [Test]
         public void HardSnap_ContinuesFromTheServerState()
         {
-            var client = new ClientEntity { InputProvider = () => Vector2.right };
+            var client = new ClientEntity(_network) { InputProvider = () => Vector2.right };
             for (int i = 0; i < 400; i++) client.UpdateWithDelta(Dt);
 
             client.InputProvider = () => Vector2.zero;
@@ -60,7 +61,7 @@ namespace DeterministicRollback.HeadlessTests
         [Test]
         public void Welcome_ClientCanSimulateStraightAway()
         {
-            var client = new ClientEntity();
+            var client = new ClientEntity(_network);
             client.HandleWelcomePacket(
                 new WelcomePacket { startTick = 100, startState = new StatePayload { tick = 99, position = Vector2.one } }, 50f);
             uint start = client.CurrentTick;
@@ -73,41 +74,40 @@ namespace DeterministicRollback.HeadlessTests
         [Test]
         public void PipeLoss_DropsClientAndServerPackets()
         {
-            FakeNetworkPipe.Instance.PacketLossChance = 1f;
-            var client = new ClientEntity();
-            var server = new GameObject("server").AddComponent<ServerEntity>();
+            _network.PacketLossChance = 1f;
+            var client = new ClientEntity(_network);
+            var server = new ServerEntity(_network);
 
             for (int i = 0; i < 60; i++) { client.UpdateWithDelta(Dt); server.UpdateWithDelta(Dt); }
 
-            Assert.AreEqual(0, FakeNetworkPipe.GetPendingInputCount());
-            Assert.AreEqual(0, FakeNetworkPipe.GetPendingStateCount());
+            Assert.AreEqual(0, _network.PendingInputCount);
+            Assert.AreEqual(0, _network.PendingStateCount);
         }
 
         [Test]
         public void PipeLatency_DelaysPackets()
         {
-            FakeNetworkPipe.Instance.LatencyMs = 100f;
-            var client = new ClientEntity();
+            _network.LatencyMs = 100f;
+            var client = new ClientEntity(_network);
             client.UpdateWithDelta(Dt);
 
             Time.unscaledTime = 0.09f;
-            FakeNetworkPipe.ProcessPackets();
-            Assert.AreEqual(1, FakeNetworkPipe.GetPendingInputCount());
+            _network.ProcessPackets();
+            Assert.AreEqual(1, _network.PendingInputCount);
 
             Time.unscaledTime = 0.11f;
-            FakeNetworkPipe.ProcessPackets();
-            Assert.AreEqual(0, FakeNetworkPipe.GetPendingInputCount());
+            _network.ProcessPackets();
+            Assert.AreEqual(0, _network.PendingInputCount);
         }
 
         [Test]
-        public void Server_ReleasesItsSubscriptionWhenDestroyed()
+        public void DisconnectedServer_IgnoresTheNetwork()
         {
-            var go = new GameObject("server");
-            var server = go.AddComponent<ServerEntity>();
-            Object.DestroyImmediate(go);
+            var server = new ServerEntity(_network);
+            server.Disconnect();
 
-            FakeNetworkPipe.SendInput(new InputBatch { count = 1, i0 = new InputPayload { tick = 5 } }, 0f, 0f);
-            FakeNetworkPipe.ProcessPackets();
+            _network.SendInput(new InputBatch { count = 1, i0 = new InputPayload { tick = 5 } }, 0f, 0f);
+            _network.ProcessPackets();
 
             Assert.IsFalse(server.ServerInputBuffer.Contains(5));
         }
@@ -115,13 +115,13 @@ namespace DeterministicRollback.HeadlessTests
         [Test]
         public void HotPath_AllocatesNothing()
         {
-            FakeNetworkPipe.Instance.PacketLossChance = 0.5f;
-            var client = new ClientEntity { UseAutoMove = true };
-            var server = new GameObject("server").AddComponent<ServerEntity>();
+            _network.PacketLossChance = 0.5f;
+            var client = new ClientEntity(_network) { UseAutoMove = true };
+            var server = new ServerEntity(_network);
             void Frame()
             {
                 client.UpdateWithDelta(Dt);
-                FakeNetworkPipe.ProcessPackets();
+                _network.ProcessPackets();
                 server.UpdateWithDelta(Dt);
             }
             for (int i = 0; i < 300; i++) Frame(); // warm up

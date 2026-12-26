@@ -10,9 +10,9 @@ namespace DeterministicRollback.DebugTools
     /// </summary>
     public class SimulationUI : MonoBehaviour
     {
-        [Header("Entity References")]
-        [SerializeField] private ClientEntityBehaviour _client;
-        [SerializeField] private ServerEntity _serverEntity;
+        private ClientEntityBehaviour _client;
+        private ServerEntity _server;
+        private FakeNetworkPipe _network;
 
         // UI state
         private float _latencyMs = 50f;
@@ -23,27 +23,24 @@ namespace DeterministicRollback.DebugTools
         private GUIStyle _toggleStyle;
         private bool _stylesInitialized;
 
-        /// <summary>Set the references from code, for scenes built at runtime.</summary>
-        public void Configure(ClientEntityBehaviour client, ServerEntity server)
+        /// <summary>Set what to control. Call before any Start, so the client joins with the latency shown.</summary>
+        public void Configure(ClientEntityBehaviour client, ServerEntity server, FakeNetworkPipe network)
         {
             _client = client;
-            _serverEntity = server;
-        }
-
-        // Runs before any Start, so the client joins with the latency shown on the slider.
-        void Awake()
-        {
+            _server = server;
+            _network = network;
             ApplyNetworkConditions();
         }
 
         private void ApplyNetworkConditions()
         {
-            FakeNetworkPipe.Instance.LatencyMs = _latencyMs;
-            FakeNetworkPipe.Instance.PacketLossChance = _packetLoss;
+            _network.LatencyMs = _latencyMs;
+            _network.PacketLossChance = _packetLoss;
         }
 
         void OnGUI()
         {
+            if (_network == null) return; // not configured yet
             InitializeStyles();
 
             GUILayout.BeginArea(new Rect(10, 10, 360, 440));
@@ -65,42 +62,21 @@ namespace DeterministicRollback.DebugTools
             GUILayout.Space(10);
             if (GUILayout.Button("Force Desync", _buttonStyle, GUILayout.Height(30)))
             {
-                if (_serverEntity != null)
-                {
-                    _serverEntity.ForceDesync();
-                    Debug.Log("Server position teleported +1.0 on X-axis to trigger rollback");
-                }
-                else
-                {
-                    Debug.LogWarning("ServerEntity reference not set in SimulationUI");
-                }
+                _server.ForceDesync();
+                Debug.Log("Server position teleported +1.0 on X-axis to trigger rollback");
             }
 
             // Auto-Move Toggle
             GUILayout.Space(10);
-            if (_client != null)
-            {
-                _client.autoMove = GUILayout.Toggle(_client.autoMove, " Auto-Move (off: use WASD)", _toggleStyle);
-            }
-            else
-            {
-                GUILayout.Label("Auto-Move unavailable: assign the client in the inspector", _labelStyle);
-            }
+            _client.autoMove = GUILayout.Toggle(_client.autoMove, " Auto-Move (off: use WASD)", _toggleStyle);
 
             // Status Display
             GUILayout.Space(20);
             GUILayout.Label("=== STATUS ===", _labelStyle);
 
-            if (_serverEntity != null)
-            {
-                GUILayout.Label($"Server Tick: {_serverEntity.ServerTick}", _labelStyle);
-            }
-
-            if (_client != null && _client.Client != null)
-            {
-                GUILayout.Label($"Client Tick: {_client.Client.CurrentTick}", _labelStyle);
-                GUILayout.Label($"Rollbacks: {_client.Client.RollbackCount} (last replayed {_client.Client.LastRollbackTicks} ticks)", _labelStyle);
-            }
+            GUILayout.Label($"Server Tick: {_server.ServerTick}", _labelStyle);
+            GUILayout.Label($"Client Tick: {_client.Client.CurrentTick}", _labelStyle);
+            GUILayout.Label($"Rollbacks: {_client.Client.RollbackCount} (last replayed {_client.Client.LastRollbackTicks} ticks)", _labelStyle);
 
             GUILayout.Space(10);
             GUILayout.Label("Red: server   Green: predicted   Blue: rendered", _labelStyle);

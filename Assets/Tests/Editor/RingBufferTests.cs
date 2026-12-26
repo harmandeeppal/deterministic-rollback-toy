@@ -2,22 +2,12 @@ using System;
 using NUnit.Framework;
 using UnityEngine;
 using DeterministicRollback.Core;
-using DeterministicRollback.Entities;
-using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.Editor
 {
     /// <summary>Storing, overwriting and clearing history by tick.</summary>
     public class RingBufferTests
     {
-        [SetUp]
-        public void SetUp()
-        {
-            // Ensure deterministic starting conditions
-            FakeNetworkPipe.Clear();
-            Time.timeScale = 1f;
-        }
-
         [Test]
         public void RingBuffer_GhostDataProtection()
         {

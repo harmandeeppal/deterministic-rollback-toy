@@ -21,10 +21,16 @@ namespace DeterministicRollback.Entities
         /// <summary>True while a managed session has yet to join, so there is nothing to simulate from.</summary>
         public bool IsWaitingToJoin => _isManaged && !HasJoined;
 
+        private readonly IClientConnection _network;
         private bool _isManaged; // set by Connect(): join before simulating, rejoin when out of step
         private bool _awaitingWelcome;
         private uint _startTick;
         private int _starvedStates;
+
+        public ClientSession(IClientConnection network)
+        {
+            _network = network;
+        }
 
         /// <summary>Ask the server to let this client in, and rejoin from now on when out of step.</summary>
         public void Connect()
@@ -44,7 +50,7 @@ namespace DeterministicRollback.Entities
         {
             if (!_isManaged || _awaitingWelcome) return;
             _awaitingWelcome = true;
-            FakeNetworkPipe.SendJoinRequest();
+            _network.SendJoinRequest();
         }
 
         /// <summary>True if this client asked for the welcome that just arrived. Answers once per request.</summary>

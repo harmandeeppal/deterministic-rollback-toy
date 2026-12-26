@@ -9,11 +9,18 @@ namespace DeterministicRollback.Tests.Editor
     /// <summary>Correcting the client when the server disagrees.</summary>
     public class ReconciliationTests
     {
+        private FakeNetworkPipe _network;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _network = new FakeNetworkPipe();
+        }
+
         [Test]
         public void Reconciliation_SmallCorrection_AppliesAndResimulates()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
             client.InputProvider = () => Vector2.right; // deterministic movement
 
             // Simulate client 60 ticks ahead
@@ -44,8 +51,7 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Reconciliation_HardSnap()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
             client.InputProvider = () => Vector2.right;
 
             // Simulate client well beyond MaxResimulationTicks to force hard snap
@@ -60,10 +66,10 @@ namespace DeterministicRollback.Tests.Editor
             var ancient = new StatePayload { tick = 1u, position = new Vector2(100f, 0f), velocity = Vector2.zero, confirmedInputTick = 0 };
 
             // Send ancient correction via network pipe
-            FakeNetworkPipe.SendState(ancient, latencyMs: 0f, lossChance: 0f);
+            _network.SendState(ancient, latencyMs: 0f, lossChance: 0f);
 
             // Process packets immediately (no latency)
-            FakeNetworkPipe.ProcessPackets();
+            _network.ProcessPackets();
 
             // Trigger reconciliation
             client.UpdateWithDelta(0f);
@@ -75,13 +81,10 @@ namespace DeterministicRollback.Tests.Editor
         [Test]
         public void Reconciliation_ServerEmitCorrection_Applies()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
             client.InputProvider = () => Vector2.right;
 
-            var go = new GameObject("ServerEntity_TestGO");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
+            var server = new ServerEntity(_network);
 
             // Simulate server enough ticks so its current state tick is > 30
             for (int i = 0; i < 40; i++) server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
@@ -104,9 +107,6 @@ namespace DeterministicRollback.Tests.Editor
             Assert.IsTrue(reconciled);
             var corrected = client.GetState(30u);
             Assert.AreEqual(7f, corrected.position.x, 0.0001f);
-
-            // Cleanup server GameObject
-            UnityEngine.Object.DestroyImmediate(go);
         }
 
         [Test]
@@ -128,8 +128,7 @@ namespace DeterministicRollback.Tests.Editor
         public void Reconciliation_NonApplicableCorrection_Ignored()
         {
             // If a server correction refers to a tick older than buffer history, client must hard-snap or ignore safely
-            var client = new DeterministicRollback.Entities.ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             // Simulate small number of ticks
             for (int i = 0; i < 10; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
@@ -139,8 +138,8 @@ namespace DeterministicRollback.Tests.Editor
 
             // Should not throw; after reconciliation CurrentTick should be > 1
             // Send ancient correction via network pipe
-            FakeNetworkPipe.SendState(ancient, latencyMs: 0f, lossChance: 0f);
-            FakeNetworkPipe.ProcessPackets();
+            _network.SendState(ancient, latencyMs: 0f, lossChance: 0f);
+            _network.ProcessPackets();
             client.UpdateWithDelta(0f);
 
             Assert.Greater(client.CurrentTick, 1u);

@@ -8,28 +8,49 @@ namespace DeterministicRollback.Tests.Editor
     /// <summary>Simulated network behaviour that does not depend on time passing.</summary>
     public class FakeNetworkPipeTests
     {
-        [Test]
-        public void FakeNetworkPipe_ClearMethod()
+        private FakeNetworkPipe _network;
+
+        [SetUp]
+        public void SetUp()
         {
-            FakeNetworkPipe.Clear();
+            _network = new FakeNetworkPipe();
+        }
 
-            var testBatch = new InputBatch { count = 1 };
-            var testState = new StatePayload { tick = 1, confirmedInputTick = 0 };
+        [Test]
+        public void SeparateNetworks_DoNotShareTraffic()
+        {
+            var other = new FakeNetworkPipe();
+            int received = 0, receivedByOther = 0;
+            _network.OnStateReceived += _ => received++;
+            other.OnStateReceived += _ => receivedByOther++;
 
-            // Send packets
-            FakeNetworkPipe.SendInput(testBatch, 1000f, 0f); // Long latency
-            FakeNetworkPipe.SendState(testState, 1000f, 0f);
+            _network.SendState(new StatePayload { tick = 1 }, 0f, 0f);
+            _network.ProcessPackets();
+            other.ProcessPackets();
 
-            // Verify packets are pending
-            Assert.Greater(FakeNetworkPipe.GetPendingInputCount(), 0);
-            Assert.Greater(FakeNetworkPipe.GetPendingStateCount(), 0);
+            Assert.AreEqual(1, received);
+            Assert.AreEqual(0, receivedByOther);
+        }
 
-            // Clear
-            FakeNetworkPipe.Clear();
+        [Test]
+        public void SeparateNetworks_HaveTheirOwnConditions()
+        {
+            var other = new FakeNetworkPipe();
+            _network.LatencyMs = 200f;
+            _network.PacketLossChance = 0.5f;
 
-            // Verify cleared
-            Assert.AreEqual(0, FakeNetworkPipe.GetPendingInputCount());
-            Assert.AreEqual(0, FakeNetworkPipe.GetPendingStateCount());
+            Assert.AreEqual(0f, other.LatencyMs);
+            Assert.AreEqual(0f, other.PacketLossChance);
+        }
+
+        [Test]
+        public void PendingCounts_IncludePacketsInFlight()
+        {
+            _network.SendInput(new InputBatch { count = 1 }, 1000f, 0f);
+            _network.SendState(new StatePayload { tick = 1 }, 1000f, 0f);
+
+            Assert.AreEqual(1, _network.PendingInputCount);
+            Assert.AreEqual(1, _network.PendingStateCount);
         }
     }
 }

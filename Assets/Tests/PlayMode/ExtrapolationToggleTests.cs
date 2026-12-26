@@ -4,17 +4,25 @@ using UnityEngine.TestTools;
 using UnityEngine;
 using DeterministicRollback.Core;
 using DeterministicRollback.Entities;
+using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.PlayMode
 {
     /// <summary>Turning extrapolation on and off while playing.</summary>
     public class ExtrapolationToggleTests
     {
+        private FakeNetworkPipe _network;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _network = new FakeNetworkPipe();
+        }
+
         [UnityTest]
         public IEnumerator Interpolation_PlayMode_UI_Toggle_Extrapolation()
         {
-            var client = new ClientEntity();
-            client.Initialize();
+            var client = new ClientEntity(_network);
 
             // Only have renderTick state
             var s0 = new DeterministicRollback.Core.StatePayload { tick = 2u, position = new Vector2(0f, 0f), velocity = new Vector2(1f, 0f), confirmedInputTick = 0 };

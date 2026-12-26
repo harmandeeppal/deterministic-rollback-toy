@@ -83,10 +83,10 @@ Two limits keep the client from falling into a spiral: it simulates at most 10 t
 
 | Suite | Tests | Where it runs | Status |
 |---|---|---|---|
-| `tests/headless` | 94 | GitHub Actions, or any machine with .NET | See the badge at the top |
-| EditMode and PlayMode | 79 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
+| `tests/headless` | 97 | GitHub Actions, or any machine with .NET | See the badge at the top |
+| EditMode and PlayMode | 81 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
 
-`tests/headless` includes 64 of the 79 Unity tests, plus regression and end-to-end tests of its own.
+`tests/headless` includes 66 of the 81 Unity tests, plus regression and end-to-end tests of its own.
 
 **Run without Unity** (needs the .NET 10 SDK):
 ```
@@ -120,7 +120,7 @@ capitalised. Everything else is lowercase.
    - Cross-platform determinism requires fixed-point math
 
 2. **One client**
-   - The simulated network has no client IDs, so every state reaches every listener
+   - Each simulated network connects one client to one server, because packets carry no client ID
    - Production: Address packets and keep an input buffer per client
 
 3. **No jitter buffer**

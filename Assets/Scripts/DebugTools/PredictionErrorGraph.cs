@@ -14,8 +14,8 @@ namespace DeterministicRollback.DebugTools
         private const float HeaderHeight = 24f;
         private const float MinimumScale = 0.1f; // stops harmless rounding error filling the graph
 
-        [SerializeField] private ClientEntityBehaviour _client;
-        [SerializeField] private ServerEntity _server;
+        private ClientEntityBehaviour _client;
+        private ServerEntity _server;
 
         public PredictionErrorHistory History { get; } = new PredictionErrorHistory(SampleCount);
 
