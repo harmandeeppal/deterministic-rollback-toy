@@ -9,12 +9,21 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Playable demo scene with controls and a live prediction-error graph.
 - The demo can be [played in a browser](https://harmandeeppal.github.io/deterministic-rollback-toy/), and is republished whenever `main` changes.
 - Unity's EditMode and PlayMode suites run on GitHub Actions for every pull request into `dev` or `main`.
-- `HeadlessTests`: runs the simulation without Unity, on GitHub Actions for every pull request.
+- `tests/headless`: runs the simulation without Unity, on GitHub Actions for every pull request.
 - Joining the server through a request and welcome packet, and rejoining when the client falls out of step
-  ([ADR-016](Docs/adr/adr-016-join-and-rejoin.md)).
+  ([ADR-016](docs/adr/adr-016-join-and-rejoin.md)).
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.
 
 ### Changed
+- Folders outside Unity's control are lowercase: `docs` and `tests/headless`.
+- Tests are named after the behaviour they cover, not the development phase that added them.
+- Client and server share one `FixedStepClock` instead of each counting ticks. The server no longer warns when a frame
+  needs exactly the maximum number of ticks.
+- Constants use C#'s PascalCase. The headless build rejects constants that start in lowercase and private fields without
+  an underscore, though it cannot detect all-capitals names. Counters other code only reads can no longer be set.
+- `ClientEntityBehaviour` and `InterpolatedEntity` moved to the `DeterministicRollback.Entities` namespace.
+- Removed Unity's unused AI and multiplayer-centre packages.
+- Removed `DebugCubes` and its 8 tests, `GCVerificationUI`, and the January planning notes. The demo used none of them.
 - Pull requests need the Unity suites to pass, as well as the simulation tests. The browser demo is built only on `main`.
 - Latency and packet loss are set only on `FakeNetworkPipe`. The `latencyMs` and `lossChance` fields on
   `ClientEntity`, `ClientEntityBehaviour` and `ServerEntity` are gone.

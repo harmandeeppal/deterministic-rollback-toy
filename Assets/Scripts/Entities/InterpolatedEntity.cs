@@ -1,8 +1,7 @@
 using UnityEngine;
-using DeterministicRollback.Entities;
-using DeterministicRollback.Behaviours;
+using DeterministicRollback.Core;
 
-namespace DeterministicRollback.Rendering
+namespace DeterministicRollback.Entities
 {
     /// <summary>
     /// Render interpolation MonoBehaviour (Blue Cube).
@@ -15,10 +14,10 @@ namespace DeterministicRollback.Rendering
         public ClientEntityBehaviour clientBehaviour;
 
         // Allows tests to inject a ClientEntity directly (non-serialized)
-        private ClientEntity _testClient = null;
+        private ClientEntity _testClient;
 
         // One-time warning flag for buffer misses
-        private bool _loggedBufferMiss = false;
+        private bool _loggedBufferMiss;
 
         /// <summary>
         /// If false, interpolation fallback will NOT apply velocity-based extrapolation on buffer misses.
@@ -33,8 +32,6 @@ namespace DeterministicRollback.Rendering
         {
             _testClient = client;
         }
-
-        /// <summary>
 
         /// <summary>
         /// Called by UI Toggle or tests to change the extrapolation behaviour.
@@ -64,37 +61,7 @@ namespace DeterministicRollback.Rendering
             // Buffer guard: require both ticks to exist
             if (!client.StateBuffer.Contains(renderTick) || !client.StateBuffer.Contains(renderTick - 1))
             {
-                // Fallback behaviour: when extrapolation is allowed, apply velocity-based extrapolation
-                if (allowExtrapolation)
-                {
-                    // Use available tick (renderTick) plus velocity extrapolation if present
-                    if (client.StateBuffer.Contains(renderTick))
-                    {
-                        var s = client.StateBuffer[renderTick];
-                        Vector2 fallback = s.position + s.velocity * client.Timer;
-                        transform.position = new Vector3(fallback.x, 0f, fallback.y);
-                    }
-                    else if (client.StateBuffer.Contains(renderTick - 1))
-                    {
-                        var s = client.StateBuffer[renderTick - 1];
-                        Vector2 fallback = s.position + s.velocity * (client.Timer + ClientEntity.FIXED_DELTA_TIME);
-                        transform.position = new Vector3(fallback.x, 0f, fallback.y);
-                    }
-                }
-                else
-                {
-                    // Extrapolation disabled: snap to available state's position without applying velocity
-                    if (client.StateBuffer.Contains(renderTick))
-                    {
-                        var s = client.StateBuffer[renderTick];
-                        transform.position = new Vector3(s.position.x, 0f, s.position.y);
-                    }
-                    else if (client.StateBuffer.Contains(renderTick - 1))
-                    {
-                        var s = client.StateBuffer[renderTick - 1];
-                        transform.position = new Vector3(s.position.x, 0f, s.position.y);
-                    }
-                }
+                PlaceWithoutHistory(client, renderTick);
 
                 if (!_loggedBufferMiss)
                 {
@@ -107,10 +74,28 @@ namespace DeterministicRollback.Rendering
             var prev = client.StateBuffer[renderTick - 1];
             var curr = client.StateBuffer[renderTick];
 
-            float alpha = Mathf.Clamp01(client.Timer / ClientEntity.FIXED_DELTA_TIME);
+            float alpha = Mathf.Clamp01(client.Timer / SimulationMath.FixedDeltaTime);
 
             Vector2 renderPos = Vector2.Lerp(prev.position, curr.position, alpha);
-            transform.position = new Vector3(renderPos.x, 0f, renderPos.y);
+            MoveTo(renderPos);
+        }
+
+        /// <summary>
+        /// Use whichever of the two states exists, carried forward by its velocity if extrapolation is allowed.
+        /// </summary>
+        private void PlaceWithoutHistory(ClientEntity client, uint renderTick)
+        {
+            uint tick = client.StateBuffer.Contains(renderTick) ? renderTick : renderTick - 1;
+            if (!client.StateBuffer.Contains(tick)) return;
+
+            StatePayload state = client.StateBuffer[tick];
+            float age = client.Timer + (renderTick - tick) * SimulationMath.FixedDeltaTime;
+            MoveTo(allowExtrapolation ? state.position + state.velocity * age : state.position);
+        }
+
+        private void MoveTo(Vector2 position)
+        {
+            transform.position = new Vector3(position.x, 0f, position.y);
         }
     }
 }

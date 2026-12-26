@@ -37,7 +37,7 @@ namespace DeterministicRollback.Tests.PlayMode
 
             Assert.Greater(client.RollbackCount, rollbacksBefore);
             Assert.GreaterOrEqual(demo.Graph.History.Peak, 0.9f, "the graph should show the forced 1 unit jump");
-            Assert.LessOrEqual(demo.Graph.History.Latest, ClientEntity.RECONCILIATION_TOLERANCE);
+            Assert.LessOrEqual(demo.Graph.History.Latest, ClientEntity.ReconciliationTolerance);
 
             yield return SceneManager.UnloadSceneAsync("MainScene");
         }

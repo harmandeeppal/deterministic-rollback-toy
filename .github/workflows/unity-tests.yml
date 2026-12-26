@@ -2,7 +2,7 @@ name: Unity Tests
 
 # Runs the EditMode and PlayMode suites in Unity on GitHub's machines, then builds the browser demo
 # and, on main, publishes it to GitHub Pages.
-# Skipped until the repository variable UNITY_CI is "true". Setup: Docs/unity-ci-setup.md
+# Skipped until the repository variable UNITY_CI is "true". Setup: docs/unity-ci-setup.md
 
 on:
   push:

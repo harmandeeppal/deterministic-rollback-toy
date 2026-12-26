@@ -1,12 +1,11 @@
 using UnityEngine;
-using DeterministicRollback.Behaviours;
 using DeterministicRollback.Entities;
 using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.DebugTools
 {
     /// <summary>
-    /// Phase 9: OnGUI-based simulation controls for runtime stress testing.
+    /// On-screen simulation controls for runtime stress testing.
     /// Provides sliders for latency/loss, buttons for desync testing, and Auto-Move toggle.
     /// </summary>
     public class SimulationUI : MonoBehaviour
@@ -17,12 +16,12 @@ namespace DeterministicRollback.DebugTools
 
         // UI state
         private float _latencyMs = 50f;
-        private float _packetLoss = 0f; // 0.0 to 0.5 (0-50%)
+        private float _packetLoss; // 0.0 to 0.5 (0-50%)
 
         private GUIStyle _labelStyle;
         private GUIStyle _buttonStyle;
         private GUIStyle _toggleStyle;
-        private bool _stylesInitialized = false;
+        private bool _stylesInitialized;
 
         /// <summary>Set the references from code, for scenes built at runtime.</summary>
         public void Configure(ClientEntityBehaviour client, ServerEntity server)
