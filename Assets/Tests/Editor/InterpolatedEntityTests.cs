@@ -1,7 +1,5 @@
 using System;
 using NUnit.Framework;
-using UnityEngine.TestTools.Logging;
-using UnityEngine.TestTools;
 using UnityEngine;
 using DeterministicRollback.Core;
 using DeterministicRollback.Entities;
@@ -76,39 +74,13 @@ namespace DeterministicRollback.Tests.Editor
             UnityEngine.Object.DestroyImmediate(go);
         }
 
-        [Test]
-        public void Interpolation_BufferMissFallback()
+        [TestCase(0u)]
+        [TestCase(5u)]
+        public void MissingHistory_StaysPut(uint currentTick)
         {
             var client = new ClientEntity(_network);
 
-            // Only the state before the current tick
-            var s0 = new StatePayload { tick = 0u, position = new Vector2(2f, 0f), velocity = new Vector2(1f, 0f), confirmedInputTick = 0 };
-            client.StateBuffer[0] = s0;
-            client.DebugSetCurrentTick(1);
-
-            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
-
-            var go = new GameObject("InterpMiss");
-            var interp = go.AddComponent<InterpolatedEntity>();
-            interp.DebugSetClient(client);
-
-            // Expect the one-time warning about buffer miss
-            LogAssert.Expect(UnityEngine.LogType.Warning, "Interpolation buffer miss at tick 1. Using extrapolation fallback.");
-            interp.Render(SimulationMath.FixedDeltaTime);
-
-            // Fallback computes s0.position + s0.velocity * (timer + FixedDeltaTime)
-            float expectedX = 2f + 1f * (SimulationMath.FixedDeltaTime * 1.5f);
-            Assert.AreEqual(expectedX, interp.transform.position.x, 0.0001f);
-
-            UnityEngine.Object.DestroyImmediate(go);
-        }
-
-        [Test]
-        public void Interpolation_EarlyReturn()
-        {
-            var client = new ClientEntity(_network);
-
-            client.DebugSetCurrentTick(0); // not enough history
+            client.DebugSetCurrentTick(currentTick);
 
             var go = new GameObject("InterpEarly");
             var interp = go.AddComponent<InterpolatedEntity>();
@@ -147,37 +119,6 @@ namespace DeterministicRollback.Tests.Editor
 
             // Expect midpoint (10)
             Assert.AreEqual(10f, interp.transform.position.x, 0.001f);
-
-            UnityEngine.Object.DestroyImmediate(go);
-        }
-
-        [Test]
-        public void Interpolation_ExtrapolationToggle()
-        {
-            var client = new ClientEntity(_network);
-
-            var s0 = new StatePayload { tick = 2u, position = new Vector2(0f, 0f), velocity = new Vector2(1f, 0f), confirmedInputTick = 0 };
-            client.StateBuffer[2] = s0;
-            client.DebugSetCurrentTick(2);
-
-            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
-
-            var go = new GameObject("InterpExtrap");
-            var interp = go.AddComponent<InterpolatedEntity>();
-            interp.DebugSetClient(client);
-
-            // Default: extrapolation allowed
-            interp.allowExtrapolation = true;
-            interp.Render(SimulationMath.FixedDeltaTime);
-            float movedX = interp.transform.position.x;
-            Assert.Greater(movedX, 0f);
-
-            // Disable extrapolation: should snap to available state's position
-            interp.transform.position = Vector3.zero;
-            interp.allowExtrapolation = false;
-            client.DebugSetTimer(SimulationMath.FixedDeltaTime * 0.5f);
-            interp.Render(SimulationMath.FixedDeltaTime);
-            Assert.AreEqual(0f, interp.transform.position.x, 0.0001f);
 
             UnityEngine.Object.DestroyImmediate(go);
         }

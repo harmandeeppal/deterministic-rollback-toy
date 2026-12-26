@@ -1,5 +1,4 @@
 using UnityEngine;
-using DeterministicRollback.Core;
 
 namespace DeterministicRollback.Entities
 {
@@ -23,30 +22,12 @@ namespace DeterministicRollback.Entities
         private Vector2 _seenCorrection;
         private Vector2 _offset; // where we draw, relative to the corrected position
 
-        // One-time warning flag for buffer misses
-        private bool _loggedBufferMiss;
-
-        /// <summary>
-        /// If false, interpolation fallback will NOT apply velocity-based extrapolation on buffer misses.
-        /// Default true to preserve existing behaviour; tests may toggle this for negative-case verification.
-        /// </summary>
-        public bool allowExtrapolation = true;
-
         /// <summary>
         /// For tests: inject a ClientEntity directly.
         /// </summary>
         public void DebugSetClient(ClientEntity client)
         {
             _testClient = client;
-        }
-
-        /// <summary>
-        /// Called by UI Toggle or tests to change the extrapolation behaviour.
-        /// </summary>
-        /// <param name="enabled">True to allow velocity-based extrapolation on buffer misses.</param>
-        public void OnExtrapolationToggleChanged(bool enabled)
-        {
-            allowExtrapolation = enabled;
         }
 
         private ClientEntity Client => _testClient ?? clientBehaviour?.Client;
@@ -57,28 +38,18 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
-        /// Place this object for the current frame. Hot path: must not allocate.
+        /// Place this object for the current frame, or leave it alone until there are two states to draw between.
+        /// Hot path: must not allocate.
         /// </summary>
         /// <param name="deltaTime">Seconds since the last frame, for smoothing corrections.</param>
         public void Render(float deltaTime)
         {
-            var client = Client;
-            if (client == null || client.CurrentTick == 0) return; // needs two states to draw between
+            ClientEntity client = Client;
+            if (client == null || !client.TryGetInterpolatedPosition(out Vector2 position)) return;
 
             SmoothCorrections(client, deltaTime);
-
-            if (client.TryGetInterpolatedPosition(out Vector2 position))
-            {
-                MoveTo(position);
-                return;
-            }
-
-            PlaceWithoutHistory(client, client.CurrentTick);
-            if (!_loggedBufferMiss)
-            {
-                Debug.LogWarning($"Interpolation buffer miss at tick {client.CurrentTick}. Using extrapolation fallback.");
-                _loggedBufferMiss = true;
-            }
+            position += _offset;
+            transform.position = new Vector3(position.x, 0f, position.y);
         }
 
         /// <summary>
@@ -97,25 +68,6 @@ namespace DeterministicRollback.Entities
             _offset *= Mathf.Exp(-CorrectionSpeed * deltaTime);
             _offset -= client.TotalCorrection - _seenCorrection;
             _seenCorrection = client.TotalCorrection;
-        }
-
-        /// <summary>
-        /// Use whichever of the two states exists, carried forward by its velocity if extrapolation is allowed.
-        /// </summary>
-        private void PlaceWithoutHistory(ClientEntity client, uint renderTick)
-        {
-            uint tick = client.StateBuffer.Contains(renderTick) ? renderTick : renderTick - 1;
-            if (!client.StateBuffer.Contains(tick)) return;
-
-            StatePayload state = client.StateBuffer[tick];
-            float age = client.Timer + (renderTick - tick) * SimulationMath.FixedDeltaTime;
-            MoveTo(allowExtrapolation ? state.position + state.velocity * age : state.position);
-        }
-
-        private void MoveTo(Vector2 position)
-        {
-            position += _offset;
-            transform.position = new Vector3(position.x, 0f, position.y);
         }
     }
 }

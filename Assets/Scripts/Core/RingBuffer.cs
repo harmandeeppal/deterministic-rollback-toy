@@ -3,9 +3,8 @@ using System;
 namespace DeterministicRollback.Core
 {
     /// <summary>
-    /// Pre-allocated circular buffer with ghost data protection via Slot wrapper.
-    /// CRITICAL: Indexer validates stored tick matches requested tick.
-    /// Throws InvalidOperationException on tick mismatch to prevent silent data corruption.
+    /// Fixed-size history indexed by tick. Old ticks are overwritten, and asking for one throws instead of returning
+    /// another tick's data.
     /// </summary>
     public class RingBuffer<T> where T : struct
     {
@@ -18,10 +17,7 @@ namespace DeterministicRollback.Core
             _array = new Slot<T>[capacity];
         }
 
-        /// <summary>
-        /// Indexer with ghost data protection.
-        /// CRITICAL: Validates slot.tick == tick before returning data.
-        /// </summary>
+        /// <summary>Data for a tick. Reading one that is not held throws; check <see cref="Contains"/> first.</summary>
         public T this[uint tick]
         {
             get
@@ -44,32 +40,14 @@ namespace DeterministicRollback.Core
             }
         }
 
-        /// <summary>
-        /// Check if buffer contains valid data for given tick.
-        /// Returns true only if stored tick matches requested tick.
-        /// </summary>
+        /// <summary>True if this exact tick is still held.</summary>
         public bool Contains(uint tick)
         {
             Slot<T> slot = _array[tick % _capacity];
             return slot.isValid && slot.tick == tick;
         }
 
-        /// <summary>
-        /// Expose capacity for validation and bounds checks.
-        /// </summary>
+        /// <summary>Most ticks held at once.</summary>
         public uint Capacity => _capacity;
-
-        /// <summary>
-        /// Invalidate range of ticks (inclusive).
-        /// Used during hard snap to clear diverged speculative data.
-        /// </summary>
-        public void ClearRange(uint startTick, uint endTick)
-        {
-            for (uint t = startTick; t <= endTick; t++)
-            {
-                uint index = t % _capacity;
-                _array[index].isValid = false;
-            }
-        }
     }
 }

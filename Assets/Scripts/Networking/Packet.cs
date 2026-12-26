@@ -1,9 +1,7 @@
 namespace DeterministicRollback.Networking
 {
     /// <summary>
-    /// Generic packet container for network simulation.
-    /// IMMUTABILITY: Packet fields are written once at creation and never modified.
-    /// deliveryTime is compared against Time.unscaledTime, not aged every frame.
+    /// A payload in flight, and the time it arrives.
     /// </summary>
     public struct Packet<T> where T : struct
     {

@@ -1,8 +1,7 @@
 namespace DeterministicRollback.Core
 {
     /// <summary>
-    /// Deterministic simulation engine using pure Newtonian physics.
-    /// CRITICAL: This is a stateless pure function - no global tick state.
+    /// The one physics step, shared by client and server: a point mass pushed by the input, with no friction.
     /// </summary>
     public static class SimulationMath
     {
@@ -10,9 +9,7 @@ namespace DeterministicRollback.Core
         private const float Force = 10.0f;
 
         /// <summary>
-        /// Integrate physics for one tick.
-        /// CRITICAL: Pure math only. Does NOT increment global tick.
-        /// Returns identical output for identical inputs (deterministic).
+        /// Advance a state by one tick. Identical inputs give identical results, which rollback depends on.
         /// </summary>
         public static void Integrate(ref StatePayload current, ref InputPayload input)
         {
