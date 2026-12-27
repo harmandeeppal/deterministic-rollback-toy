@@ -29,8 +29,10 @@ The network is simulated in-process, with adjustable latency and packet loss.
 [Play it in your browser](https://harmandeeppal.github.io/deterministic-rollback-toy/), or open the project in Unity 6000.3.2f1,
 open `Assets/Scenes/MainScene.unity` and press Play.
 
-- **Red** is the server's truth, **green** is the client's prediction, **blue** is what the player would see.
-- Drag the latency and packet loss sliders, or turn off Auto-Move and steer with WASD.
+- **Red** is the server's truth, **green** is the client's prediction, **blue** is what the player would see: it
+  glides through corrections instead of jumping.
+- Drag the latency and packet loss sliders, or turn off Auto-Move and steer with WASD. The cube
+  slows down when you let go. The view widens with latency, to keep the server and the prediction both in sight.
 - **Force Desync** teleports the server by 1 unit. The graph along the bottom shows the prediction error jump,
   then return to zero once the correction has crossed the network.
 
@@ -50,10 +52,12 @@ The client runs a few ticks ahead of the server, so its inputs arrive before the
 |---|---|---|
 | Each input sent three times | Survives two lost packets in a row | 1.44 KB/s more traffic |
 | Server never waits for clients | One slow client cannot stall the game | Late inputs cause corrections |
-| Client always predicts | Movement feels instant | Large corrections are visible |
-| Rejoin when out of step | Recovers from freezes and latency rises | A visible jump |
+| Client always predicts | Movement feels instant | Wrong predictions need correcting |
+| Corrections glide on screen | No visible jumps | The drawn position is briefly wrong |
+| Rejoin when out of step | Recovers from freezes and latency rises | The client skips ahead |
+| Run 10% slow when too far ahead | Recovers when latency falls, with no jump | Takes a few seconds |
 
-More detail: [design notes](docs/design-notes.md), [how joining works](docs/adr/adr-016-join-and-rejoin.md) and [known debt](docs/technical-debt.md).
+More detail: [design notes](docs/design-notes.md), [how joining works](docs/adr/adr-016-join-and-rejoin.md), [how it measures delay](docs/adr/adr-019-measured-round-trip.md), [how it gives back extra lead](docs/adr/adr-020-trim-extra-lead.md), [how it avoids snaps when latency rises](docs/adr/adr-021-no-snaps-when-latency-rises.md) and [known debt](docs/technical-debt.md).
 
 ## Performance
 
@@ -83,10 +87,10 @@ Two limits keep the client from falling into a spiral: it simulates at most 10 t
 
 | Suite | Tests | Where it runs | Status |
 |---|---|---|---|
-| `tests/headless` | 94 | GitHub Actions, or any machine with .NET | See the badge at the top |
-| EditMode and PlayMode | 79 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
+| `tests/headless` | 181 | GitHub Actions, or any machine with .NET | See the badge at the top |
+| EditMode and PlayMode | 96 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
 
-`tests/headless` includes 64 of the 79 Unity tests, plus regression and end-to-end tests of its own.
+`tests/headless` includes 86 of the 96 Unity tests, plus regression and end-to-end tests of its own.
 
 **Run without Unity** (needs the .NET 10 SDK):
 ```
@@ -116,11 +120,11 @@ capitalised. Everything else is lowercase.
 ## Known limitations
 
 1. **Single-platform float determinism only**
-   - IEEE 754 float behavior guaranteed within platform (x64 Windows)
+   - Client and server match because both run the same build in one process
    - Cross-platform determinism requires fixed-point math
 
 2. **One client**
-   - The simulated network has no client IDs, so every state reaches every listener
+   - Each simulated network connects one client to one server, because packets carry no client ID
    - Production: Address packets and keep an input buffer per client
 
 3. **No jitter buffer**
@@ -134,10 +138,6 @@ capitalised. Everything else is lowercase.
 5. **Direct Unity time APIs**
    - EditMode/PlayMode conditional branch
    - Production: Use ITimeProvider abstraction for testability
-
-6. **No prediction smoothing**
-   - Large corrections and rejoins are visible jumps
-   - Production: Add position/velocity smoothing over 2-3 frames
 
 ## Learning resources
 

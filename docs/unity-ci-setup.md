@@ -21,8 +21,14 @@ Until step 2 the workflow is skipped. A skipped run means the Unity tests were *
 
 ## Browser demo
 
-After a merge into `main`, the workflow builds the demo for the browser and attaches it to the run as
-`browser-demo`. It is then published to [GitHub Pages](https://harmandeeppal.github.io/deterministic-rollback-toy/).
+A pull request into `main` also builds the demo for the browser and attaches it to the run as `browser-demo`. **Try it
+before merging:** the build only proves that the demo compiles. Download and unzip it, then run
+`python3 -m http.server` in the folder that holds `index.html` and open <http://localhost:8000>.
+
+Pull requests into `dev` skip the build, because it adds about 5 minutes and Unity jobs run one at a time. To build any
+branch, use **Actions → Unity Tests → Run workflow**.
+
+After the merge, the workflow builds the demo again from `main` and publishes it to [GitHub Pages](https://harmandeeppal.github.io/deterministic-rollback-toy/).
 
 Publishing needs **Settings → Pages → Source** set to **GitHub Actions**.
 

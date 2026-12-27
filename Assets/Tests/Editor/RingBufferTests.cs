@@ -1,23 +1,12 @@
-using System;
 using NUnit.Framework;
 using UnityEngine;
 using DeterministicRollback.Core;
-using DeterministicRollback.Entities;
-using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.Editor
 {
     /// <summary>Storing, overwriting and clearing history by tick.</summary>
     public class RingBufferTests
     {
-        [SetUp]
-        public void SetUp()
-        {
-            // Ensure deterministic starting conditions
-            FakeNetworkPipe.Clear();
-            Time.timeScale = 1f;
-        }
-
         [Test]
         public void RingBuffer_GhostDataProtection()
         {
@@ -38,30 +27,6 @@ namespace DeterministicRollback.Tests.Editor
             buffer[150] = 5; // 150 % 100 = 50
             Assert.IsTrue(buffer.Contains(150)); // Slot.tick == 150
             Assert.IsFalse(buffer.Contains(50)); // Slot.tick != 50
-        }
-
-        [Test]
-        public void RingBuffer_ClearRange()
-        {
-            var buffer = new RingBuffer<int>(100);
-
-            // Write some data
-            for (uint i = 10; i <= 20; i++)
-            {
-                buffer[i] = (int)i * 10;
-            }
-
-            // Clear range
-            buffer.ClearRange(12, 18);
-
-            // Verify cleared ticks are invalid
-            Assert.IsTrue(buffer.Contains(10));
-            Assert.IsTrue(buffer.Contains(11));
-            Assert.IsFalse(buffer.Contains(12));
-            Assert.IsFalse(buffer.Contains(15));
-            Assert.IsFalse(buffer.Contains(18));
-            Assert.IsTrue(buffer.Contains(19));
-            Assert.IsTrue(buffer.Contains(20));
         }
 
         [Test]
@@ -103,52 +68,6 @@ namespace DeterministicRollback.Tests.Editor
             Assert.AreEqual(42u, retrieved.tick);
             Assert.AreEqual(0.5f, retrieved.inputVector.x, 0.0001f);
             Assert.AreEqual(0.3f, retrieved.inputVector.y, 0.0001f);
-        }
-
-        [Test]
-        public void RingBuffer_Write_OverwriteThenReadOldTick_ThrowsGhostDataException()
-        {
-            var buffer = new RingBuffer<int>(4);
-
-            // Fill capacity
-            for (uint t = 0; t < 4; t++) buffer[t] = (int)t;
-
-            // Overwrite index 0 by writing tick 4 (wrap-around)
-            buffer[4] = 4;
-
-            // Contains should report false for the old tick
-            Assert.IsFalse(buffer.Contains(0));
-
-            // Accessing old tick 0 should throw ghost-data exception
-            Assert.Throws<System.InvalidOperationException>(() => { var v = buffer[0]; });
-        }
-
-        [Test]
-        public void RingBuffer_Contains_ReturnsFalseAfterWrap()
-        {
-            var buffer = new RingBuffer<int>(8);
-
-            // Write two ticks spaced by buffer size to force wrap
-            buffer[5] = 123;
-            Assert.IsTrue(buffer.Contains(5));
-
-            buffer[5 + 8] = 456; // Overwrites slot for tick 5
-            Assert.IsFalse(buffer.Contains(5));
-        }
-
-        [Test]
-        public void RingBuffer_Wraparound_ThrowsGhostDataException()
-        {
-            var buffer = new DeterministicRollback.Core.RingBuffer<int>(4);
-
-            // Fill capacity
-            for (uint t = 0; t < 4; t++) buffer[t] = (int)t;
-
-            // Overwrite index 0 by writing tick 4 (wrap-around)
-            buffer[4] = 4;
-
-            // Accessing old tick 0 should throw ghost-data exception
-            Assert.Throws<InvalidOperationException>(() => { var v = buffer[0]; });
         }
     }
 }

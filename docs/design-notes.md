@@ -1,7 +1,7 @@
 # Design notes
 
 The reasoning behind the demo, moved out of the [README](../README.md) to keep that short. Later decisions are in
-[`adr/`](adr/).
+[`adr/`](adr/), numbered from 16 because the earlier ones are described here instead.
 
 ## Decisions
 
@@ -41,18 +41,17 @@ If packet at Tick 100 is lost, server still receives Input100 in Tick 101 or 102
 - **Room to grow:** Nothing in the clock waits for a client. The demo itself supports one client.
 - **Lockstep comparison:** In lockstep, one laggy client blocks everyone. Here, only the laggy client experiences corrections.
 
-**Server Prediction:** When client input is missing, server repeats the previous tick's input, or uses zero if that is missing too. Client reconciles when state arrives.
+**Server Prediction:** When client input is missing, server repeats the last input it knows, even one that came too late for its own tick, and stops after 1.5 seconds of silence. Client reconciles when state arrives.
 
 ---
 
 ### Why Interpolate Behind the Simulation?
 
-**Decision:** Render between two completed ticks rather than guessing ahead. The blue cube blends from `CurrentTick - 2` to `CurrentTick - 1`, so it trails the prediction by two ticks (33 ms).
+**Decision:** Render between the last two simulated ticks rather than guessing ahead. The blue cube blends from `CurrentTick - 1` to `CurrentTick`, so it trails the prediction by one tick (17 ms).
 
 **Rationale:**
 - **Smooth motion:** Hides the mismatch between 60Hz ticks and the display's frame rate.
-- **Corrections still show:** Blue follows the client's prediction, not server-confirmed states, so a large correction is a visible jump.
-- **Could be tighter:** Blending up to `CurrentTick` would need only one tick of delay.
+- **Corrections glide:** Blue starts each correction from where it was already drawn and closes 95% of the gap within 0.2 seconds. The simulation itself is corrected at once ([ADR-018](adr/adr-018-smooth-corrections.md)).
 
 **Alternative (0-tick extrapolation):**
 ```csharp
@@ -72,7 +71,7 @@ This eliminates lag but causes visible jitter when rollbacks occur.
 - **Corrections preserve authority:** If server truly missed an input, the resulting mismatch triggers a rollback to the server's state.
 
 **confirmedInputTick Purpose:**
-1. **Staying in step:** After 30 states in a row without its input, the client rejoins the server ([ADR-016](adr/adr-016-join-and-rejoin.md))
+1. **Staying in step:** After 30 states in a row without its input, the client asks for a new welcome ([ADR-016](adr/adr-016-join-and-rejoin.md)), then runs fast to catch up, or jumps if far behind ([ADR-021](adr/adr-021-no-snaps-when-latency-rises.md))
 2. **Possible bandwidth saving (not implemented):** Stop repeating inputs that are already confirmed
 
 **Not used as a gate:** Client does NOT discard unconfirmed inputs during reconciliation. This would cause perceived input lag and defeat client-side prediction.
@@ -201,7 +200,7 @@ Calculated from the struct sizes, not measured: nothing is sent over a real netw
 |----------|---------|------|
 | Redundant Inputs (3x) | Survives two lost packets in a row, low latency | 1.44 KB/s more input traffic |
 | Unreliable States | Low latency, no HOL blocking | Occasional stale corrections |
-| Interpolation | Smooth visuals | 33ms display lag |
+| Interpolation | Smooth visuals | 17ms display lag |
 | Independent Server | Never stalls waiting for a client | Client resim CPU cost |
 | Optimistic Prediction | Responsive input feel, hides latency | Visible corrections on packet loss |
 | Piggybacked Input ACK | Zero bandwidth overhead | Slight ACK staleness (16.6ms) |

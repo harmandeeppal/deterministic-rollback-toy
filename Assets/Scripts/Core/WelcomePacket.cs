@@ -8,5 +8,7 @@ namespace DeterministicRollback.Core
     {
         public uint startTick;
         public StatePayload startState;
+        /// <summary>Copied from the join request this answers.</summary>
+        public float requestSentAt;
     }
 }

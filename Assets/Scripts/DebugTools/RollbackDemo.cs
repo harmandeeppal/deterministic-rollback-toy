@@ -1,5 +1,6 @@
 using UnityEngine;
 using DeterministicRollback.Entities;
+using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.DebugTools
 {
@@ -34,8 +35,14 @@ namespace DeterministicRollback.DebugTools
         {
             if (_surface == null) Debug.LogError("RollbackDemo needs a surface material, or builds render pink.", this);
 
-            Server = Child("Server").AddComponent<ServerEntity>();
+            FakeNetworkPipe network = Child("Network").AddComponent<FakeNetworkBehaviour>().Network;
+
+            var serverBehaviour = Child("Server").AddComponent<ServerEntityBehaviour>();
+            serverBehaviour.Configure(network);
+            Server = serverBehaviour.Server;
+
             Client = Child("Client").AddComponent<ClientEntityBehaviour>();
+            Client.Configure(network);
             Client.autoMove = true;
 
             // Different shapes, so all three stay visible when they overlap.
@@ -45,7 +52,7 @@ namespace DeterministicRollback.DebugTools
             RenderedCube.gameObject.AddComponent<InterpolatedEntity>().clientBehaviour = Client;
 
             GameObject ui = Child("UI");
-            ui.AddComponent<SimulationUI>().Configure(Client, Server);
+            ui.AddComponent<SimulationUI>().Configure(Client, Server, network);
             Graph = ui.AddComponent<PredictionErrorGraph>();
             Graph.Configure(Client, Server);
 
@@ -91,19 +98,19 @@ namespace DeterministicRollback.DebugTools
 
         private Transform Cube(string cubeName, Color color, Vector3 size)
         {
-            Transform cube = Shape(PrimitiveType.Cube, cubeName);
+            Transform cube = Shape("Cube.fbx", cubeName);
             cube.localScale = size;
             cube.GetComponent<Renderer>().material.color = color;
             return cube;
         }
 
-        private Transform Shape(PrimitiveType type, string shapeName)
+        // Uses Unity's built-in meshes directly. CreatePrimitive would also add a collider, which the simulation does not
+        // need and web builds leave out, logging an error for each shape.
+        private Transform Shape(string builtInMesh, string shapeName)
         {
-            GameObject shape = GameObject.CreatePrimitive(type);
-            shape.name = shapeName;
-            shape.transform.SetParent(transform, false);
-            Destroy(shape.GetComponent<Collider>()); // the simulation does its own physics
-            if (_surface != null) shape.GetComponent<Renderer>().sharedMaterial = _surface;
+            GameObject shape = Child(shapeName);
+            shape.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>(builtInMesh);
+            shape.AddComponent<MeshRenderer>().sharedMaterial = _surface;
             return shape.transform;
         }
 
@@ -115,7 +122,7 @@ namespace DeterministicRollback.DebugTools
             checker.SetPixels(new[] { dark, light, light, dark });
             checker.Apply();
 
-            _floor = Shape(PrimitiveType.Plane, "Floor");
+            _floor = Shape("New-Plane.fbx", "Floor");
             _floor.localScale = Vector3.one * (FloorSize / 10f); // the built-in plane is 10 units wide
             Material material = _floor.GetComponent<Renderer>().material;
             material.mainTexture = checker;

@@ -20,8 +20,8 @@ namespace DeterministicRollback.Entities
         /// <summary>Last simulated tick. Starts at 0, the spawn state.</summary>
         public uint CurrentTick { get; private set; }
 
-        public RingBuffer<InputPayload> InputBuffer { get; private set; }
-        public RingBuffer<StatePayload> StateBuffer { get; private set; }
+        public RingBuffer<InputPayload> InputBuffer { get; } = new RingBuffer<InputPayload>(BufferSize);
+        public RingBuffer<StatePayload> StateBuffer { get; } = new RingBuffer<StatePayload>(BufferSize);
 
         /// <summary>Ticks simulated by the most recent update.</summary>
         public int TicksProcessed { get; private set; }
@@ -38,11 +38,17 @@ namespace DeterministicRollback.Entities
         /// <summary>True once a welcome packet has placed this client on the server's timeline.</summary>
         public bool HasJoined => _session.HasJoined;
 
-        /// <summary>Times a wrong prediction was rewound and replayed since Initialize. Excludes hard snaps.</summary>
+        /// <summary>Times a wrong prediction was rewound and replayed. Excludes hard snaps.</summary>
         public int RollbackCount { get; private set; }
 
         /// <summary>Ticks replayed by the most recent rollback.</summary>
         public int LastRollbackTicks { get; private set; }
+
+        /// <summary>
+        /// Sum of every jump that corrections and rejoins have made in the position to draw. Rendering compares it
+        /// with the last value it saw to smooth the jump out. The simulation never uses it.
+        /// </summary>
+        public Vector2 TotalCorrection { get; private set; }
 
         public event Action OnReconciliationPerformed;
 
@@ -50,37 +56,21 @@ namespace DeterministicRollback.Entities
 
         // Newest server state not yet reconciled; older ones are superseded.
         private StatePayload? _latestServerState;
+        private uint _newestStateTick; // also remembers states already reconciled
 
-        private ClientSession _session;
+        private readonly IClientConnection _network;
+        private readonly ClientSession _session;
 
-        public ClientEntity()
+        /// <summary>Start at the spawn state and listen to the network.</summary>
+        public ClientEntity(IClientConnection network)
         {
-            Initialize();
-        }
-
-        /// <summary>
-        /// Reset to the spawn state and subscribe to the network. Safe to call multiple times.
-        /// </summary>
-        public void Initialize()
-        {
-            InputBuffer = new RingBuffer<InputPayload>(BufferSize);
-            StateBuffer = new RingBuffer<StatePayload>(BufferSize);
+            _network = network ?? throw new ArgumentNullException(nameof(network));
+            _session = new ClientSession(network);
             StateBuffer[0] = new StatePayload();
 
-            CurrentTick = 0;
-            _clock.Reset();
-            TicksProcessed = 0;
-            LastServerConfirmedInputTick = 0;
-            _latestServerState = null;
-            RollbackCount = 0;
-            LastRollbackTicks = 0;
-
-            _session = new ClientSession();
-
             // Subscribing allocates, so it happens here and never in the per-frame path.
-            Unsubscribe();
-            FakeNetworkPipe.OnStateReceived += OnStateReceived;
-            FakeNetworkPipe.OnWelcomeReceived += OnWelcomeReceived;
+            _network.OnStateReceived += OnStateReceived;
+            _network.OnWelcomeReceived += OnWelcomeReceived;
         }
 
         /// <summary>
@@ -93,11 +83,12 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
-        /// Stop listening to the network. Call when discarding the client: the pipe's events are static.
+        /// Stop listening to the network. Call when discarding the client while its network lives on.
         /// </summary>
         public void Disconnect()
         {
-            Unsubscribe();
+            _network.OnStateReceived -= OnStateReceived;
+            _network.OnWelcomeReceived -= OnWelcomeReceived;
             _session.Disconnect();
         }
 
@@ -116,9 +107,10 @@ namespace DeterministicRollback.Entities
         public void UpdateWithDelta(float deltaTime)
         {
             TicksProcessed = 0;
+            _session.RetryIfUnanswered();
             if (_session.IsWaitingToJoin) return;
 
-            _clock.Add(deltaTime);
+            _clock.Add(_session.Pace(deltaTime, CurrentTick));
 
             PerformReconciliationIfNeeded();
 
@@ -176,7 +168,7 @@ namespace DeterministicRollback.Entities
                 }
             }
 
-            FakeNetworkPipe.SendInput(batch);
+            _network.SendInput(batch);
         }
 
         /// <summary>
@@ -212,6 +204,23 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
+        /// Position to draw now: between the last two simulated ticks, so one tick behind the prediction.
+        /// </summary>
+        /// <returns>False if history does not hold both ticks.</returns>
+        public bool TryGetInterpolatedPosition(out Vector2 position)
+        {
+            position = default;
+            if (CurrentTick == 0 || !StateBuffer.Contains(CurrentTick) || !StateBuffer.Contains(CurrentTick - 1))
+            {
+                return false;
+            }
+
+            float alpha = Mathf.Clamp01(Timer / SimulationMath.FixedDeltaTime);
+            position = Vector2.Lerp(StateBuffer[CurrentTick - 1].position, StateBuffer[CurrentTick].position, alpha);
+            return true;
+        }
+
+        /// <summary>
         /// Time accumulated towards the next tick, used for render interpolation.
         /// </summary>
         public float Timer => _clock.Accumulated;
@@ -228,45 +237,47 @@ namespace DeterministicRollback.Entities
             CurrentTick = tick;
         }
 
-        private void Unsubscribe()
-        {
-            FakeNetworkPipe.OnStateReceived -= OnStateReceived;
-            FakeNetworkPipe.OnWelcomeReceived -= OnWelcomeReceived;
-        }
-
         private void OnStateReceived(StatePayload state)
         {
-            if (!_latestServerState.HasValue || state.tick > _latestServerState.Value.tick)
-            {
-                _latestServerState = state;
-            }
+            // One overtaken on the way knows less than the state we already used, and could undo its correction.
+            if (state.tick <= _newestStateTick) return;
+
+            _newestStateTick = state.tick;
+            _latestServerState = state;
         }
 
         private void OnWelcomeReceived(WelcomePacket welcome)
         {
-            if (_session.TakeWelcome()) HandleWelcomePacket(welcome, FakeNetworkPipe.ConfiguredLatencyMs);
+            if (_session.TakeWelcome(welcome, out float roundTripMs)) HandleWelcomePacket(welcome, roundTripMs);
         }
 
         /// <summary>
         /// Place the client far enough ahead of the server that its inputs arrive before they are needed.
         /// </summary>
         /// <param name="welcome">Server tick and state when the welcome was sent.</param>
-        /// <param name="oneWayMs">One-way latency in milliseconds.</param>
-        public void HandleWelcomePacket(WelcomePacket welcome, float oneWayMs)
+        /// <param name="roundTripMs">Time from request to welcome, in milliseconds.</param>
+        public void HandleWelcomePacket(WelcomePacket welcome, float roundTripMs)
         {
-            if (!_session.TryStart(welcome.startTick, oneWayMs, CurrentTick, out uint clientStartTick)) return;
+            if (!_session.TryStart(welcome.startTick, roundTripMs, CurrentTick, out uint clientStartTick)) return;
 
-            // Start from the server's state as the best guess; reconciliation corrects it once the server
-            // reaches these ticks. Two entries, because rendering interpolates between two states.
+            bool wasDrawn = TryGetInterpolatedPosition(out Vector2 drawnBefore);
+
+            // Work out where the server will be by our first tick. Until then it repeats the last input it knows from us, or
+            // none if we are new. Reconciliation corrects any error once the server gets there.
+            InputPayload held = InputBuffer.Contains(CurrentTick) ? InputBuffer[CurrentTick] : default;
             StatePayload state = welcome.startState;
-            state.tick = clientStartTick - 1;
-            StateBuffer[clientStartTick - 1] = state;
-            state.tick = clientStartTick;
-            StateBuffer[clientStartTick] = state;
+            for (uint tick = welcome.startTick; tick <= clientStartTick; tick++)
+            {
+                held.tick = tick;
+                SimulationMath.Integrate(ref state, ref held);
+                StateBuffer[tick] = state;
+            }
 
             LastServerConfirmedInputTick = welcome.startState.confirmedInputTick;
             CurrentTick = clientStartTick;
             _clock.Reset();
+
+            if (wasDrawn) RecordJumpFrom(drawnBefore);
         }
 
         /// <summary>
@@ -281,8 +292,16 @@ namespace DeterministicRollback.Entities
 
             if (_session.Predates(serverState.tick)) return;
 
+            bool wasDrawn = TryGetInterpolatedPosition(out Vector2 drawnBefore);
             Reconcile(serverState);
+            if (wasDrawn) RecordJumpFrom(drawnBefore);
+
             OnReconciliationPerformed?.Invoke();
+        }
+
+        private void RecordJumpFrom(Vector2 drawnBefore)
+        {
+            if (TryGetInterpolatedPosition(out Vector2 drawnNow)) TotalCorrection += drawnNow - drawnBefore;
         }
 
         private void Reconcile(StatePayload serverState)

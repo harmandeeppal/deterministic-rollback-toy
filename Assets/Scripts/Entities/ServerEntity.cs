@@ -7,16 +7,19 @@ namespace DeterministicRollback.Entities
 {
     /// <summary>
     /// Authoritative server simulation core. Runs a fixed-step simulation at 60Hz using an accumulator.
-    /// Testable in EditMode by calling UpdateWithDelta(float).
+    /// A plain class, so it can be tested without a scene.
     /// </summary>
-    public class ServerEntity : MonoBehaviour
+    public class ServerEntity
     {
         private const uint InputBufferSize = 4096;
 
-        /// <summary>Next tick to simulate.</summary>
-        public uint ServerTick { get; private set; }
+        /// <summary>Ticks to go on repeating the last known input after hearing nothing (1.5s). Then the player is still.</summary>
+        public const int MaxHeldTicks = 90;
 
-        public RingBuffer<InputPayload> ServerInputBuffer { get; private set; }
+        /// <summary>Next tick to simulate.</summary>
+        public uint ServerTick { get; private set; } = 1;
+
+        public RingBuffer<InputPayload> ServerInputBuffer { get; } = new RingBuffer<InputPayload>(InputBufferSize);
         public StatePayload CurrentState { get; private set; }
 
         /// <summary>Ticks simulated by the most recent update.</summary>
@@ -28,59 +31,46 @@ namespace DeterministicRollback.Entities
         /// <summary>Time accumulated towards the next tick.</summary>
         public float Timer => _clock.Accumulated;
 
+        // Stands in for inputs that have not arrived.
+        private InputPayload _lastKnownInput;
+        private int _ticksSinceHeard;
+
         private readonly FixedStepClock _clock = new FixedStepClock();
+        private readonly IServerConnection _network;
 
-        void Awake()
+        /// <summary>Start at the spawn state and listen to the network.</summary>
+        public ServerEntity(IServerConnection network)
         {
-            Initialize();
+            _network = network ?? throw new ArgumentNullException(nameof(network));
+            _network.OnInputBatchReceived += OnInputBatchReceived;
+            _network.OnJoinRequested += OnJoinRequested;
         }
 
-        public void Initialize()
+        /// <summary>
+        /// Stop listening to the network. Call when discarding the server while its network lives on.
+        /// </summary>
+        public void Disconnect()
         {
-            _clock.Reset();
-            ServerInputBuffer = new RingBuffer<InputPayload>(InputBufferSize);
-            CurrentState = new StatePayload { tick = 0, position = Vector2.zero, velocity = Vector2.zero, confirmedInputTick = 0 };
-            ServerTick = 1;
-            LastConfirmedInputTick = 0;
-
-            // Ensure subscription is active for tests that call ProcessPackets immediately
-            Subscribe();
-        }
-
-        void OnEnable()
-        {
-            Subscribe();
-        }
-
-        void OnDisable()
-        {
-            Unsubscribe();
-        }
-
-        // Unsubscribes first: Awake and OnEnable both call this, and a second handler would outlive OnDisable.
-        private void Subscribe()
-        {
-            Unsubscribe();
-            FakeNetworkPipe.OnInputBatchReceived += OnInputBatchReceived;
-            FakeNetworkPipe.OnJoinRequested += OnJoinRequested;
-        }
-
-        private void Unsubscribe()
-        {
-            FakeNetworkPipe.OnInputBatchReceived -= OnInputBatchReceived;
-            FakeNetworkPipe.OnJoinRequested -= OnJoinRequested;
+            _network.OnInputBatchReceived -= OnInputBatchReceived;
+            _network.OnJoinRequested -= OnJoinRequested;
         }
 
         private void OnJoinRequested(JoinRequest request)
         {
-            FakeNetworkPipe.SendWelcome(GenerateWelcomePacket());
+            WelcomePacket welcome = GenerateWelcomePacket();
+            welcome.requestSentAt = request.sentAt;
+            _network.SendWelcome(welcome);
         }
 
         private void OnInputBatchReceived(InputBatch batch)
         {
+            _ticksSinceHeard = 0;
             for (int i = 0; i < batch.count; i++)
             {
                 var input = batch.Get(i);
+                // Too late for its own tick, but still the best guide to what the player is doing now
+                if (input.tick < ServerTick && input.tick > _lastKnownInput.tick) _lastKnownInput = input;
+
                 // Validate tick range and avoid overwriting newer data
                 if (input.tick >= ServerTick && input.tick < ServerTick + ServerInputBuffer.Capacity)
                 {
@@ -93,7 +83,10 @@ namespace DeterministicRollback.Entities
             }
         }
 
-        void Update()
+        /// <summary>
+        /// Advance simulation by Time.deltaTime. Call once per frame.
+        /// </summary>
+        public void Update()
         {
             UpdateWithDelta(Time.deltaTime);
         }
@@ -128,36 +121,28 @@ namespace DeterministicRollback.Entities
         private void SimulateTick()
         {
             InputPayload input = GetInputOrPredict(ServerTick);
+            _ticksSinceHeard++;
             StatePayload state = CurrentState;
             SimulationMath.Integrate(ref state, ref input);
             state.confirmedInputTick = LastConfirmedInputTick;
 
             CurrentState = state;
-            FakeNetworkPipe.SendState(state);
+            _network.SendState(state);
             ServerTick++;
         }
 
-        /// <summary>The client's input for a tick or, if it has not arrived, the one before it, or none.</summary>
+        /// <summary>The client's input for a tick or, if it has not arrived, the last one known.</summary>
         private InputPayload GetInputOrPredict(uint tick)
         {
-            if (ServerInputBuffer.Contains(tick)) return ServerInputBuffer[tick];
+            if (ServerInputBuffer.Contains(tick)) return _lastKnownInput = ServerInputBuffer[tick];
 
-            var input = new InputPayload { tick = tick, inputVector = Vector2.zero };
-            if (ServerInputBuffer.Contains(tick - 1)) input.inputVector = ServerInputBuffer[tick - 1].inputVector;
-            return input;
+            bool isSilent = _ticksSinceHeard >= MaxHeldTicks;
+            return new InputPayload { tick = tick, inputVector = isSilent ? Vector2.zero : _lastKnownInput.inputVector };
         }
 
         public WelcomePacket GenerateWelcomePacket()
         {
             return new WelcomePacket { startTick = ServerTick, startState = CurrentState };
-        }
-
-        /// <summary>
-        /// Emit an authoritative state correction (test helper). This sends a StatePayload via the FakeNetworkPipe.
-        /// </summary>
-        public void EmitStateCorrection(StatePayload correctedState, float latencyMs = 0f, float lossChance = 0f)
-        {
-            FakeNetworkPipe.SendState(correctedState, latencyMs, lossChance);
         }
 
         /// <summary>

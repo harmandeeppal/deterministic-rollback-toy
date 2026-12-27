@@ -1,29 +1,26 @@
 using UnityEngine;
-using DeterministicRollback.Core;
 
 namespace DeterministicRollback.Entities
 {
     /// <summary>
     /// Render interpolation MonoBehaviour (Blue Cube).
-    /// Interpolates between two completed states using the client's accumulator timer.
-    /// Designed to be zero-GC in LateUpdate (no allocations).
+    /// Draws between the client's last two ticks, and glides through corrections instead of jumping.
+    /// Only the drawing is smoothed: the simulation is always corrected at once.
     /// </summary>
     public class InterpolatedEntity : MonoBehaviour
     {
+        /// <summary>How fast a correction is absorbed: 95% within 0.2 seconds.</summary>
+        private const float CorrectionSpeed = 15f;
+
         [Tooltip("Reference to the ClientEntityBehaviour that owns the simulation client.")]
         public ClientEntityBehaviour clientBehaviour;
 
         // Allows tests to inject a ClientEntity directly (non-serialized)
         private ClientEntity _testClient;
 
-        // One-time warning flag for buffer misses
-        private bool _loggedBufferMiss;
-
-        /// <summary>
-        /// If false, interpolation fallback will NOT apply velocity-based extrapolation on buffer misses.
-        /// Default true to preserve existing behaviour; tests may toggle this for negative-case verification.
-        /// </summary>
-        public bool allowExtrapolation = true;
+        private bool _hasRendered;
+        private Vector2 _seenCorrection;
+        private Vector2 _offset; // where we draw, relative to the corrected position
 
         /// <summary>
         /// For tests: inject a ClientEntity directly.
@@ -33,69 +30,44 @@ namespace DeterministicRollback.Entities
             _testClient = client;
         }
 
-        /// <summary>
-        /// Called by UI Toggle or tests to change the extrapolation behaviour.
-        /// </summary>
-        /// <param name="enabled">True to allow velocity-based extrapolation on buffer misses.</param>
-        public void OnExtrapolationToggleChanged(bool enabled)
-        {
-            allowExtrapolation = enabled;
-        }
-
         private ClientEntity Client => _testClient ?? clientBehaviour?.Client;
 
-        // Made public for deterministic unit testing (call directly from tests)
-        public void LateUpdate()
+        void LateUpdate()
         {
-            var client = Client;
-            if (client == null) return;
-
-            if (client.CurrentTick <= 1)
-            {
-                // Need at least two completed ticks to interpolate
-                return;
-            }
-
-            uint renderTick = client.CurrentTick - 1; // last fully completed tick
-
-            // Buffer guard: require both ticks to exist
-            if (!client.StateBuffer.Contains(renderTick) || !client.StateBuffer.Contains(renderTick - 1))
-            {
-                PlaceWithoutHistory(client, renderTick);
-
-                if (!_loggedBufferMiss)
-                {
-                    Debug.LogWarning($"Interpolation buffer miss at tick {renderTick}. Using extrapolation fallback.");
-                    _loggedBufferMiss = true;
-                }
-                return;
-            }
-
-            var prev = client.StateBuffer[renderTick - 1];
-            var curr = client.StateBuffer[renderTick];
-
-            float alpha = Mathf.Clamp01(client.Timer / SimulationMath.FixedDeltaTime);
-
-            Vector2 renderPos = Vector2.Lerp(prev.position, curr.position, alpha);
-            MoveTo(renderPos);
+            Render(Time.deltaTime);
         }
 
         /// <summary>
-        /// Use whichever of the two states exists, carried forward by its velocity if extrapolation is allowed.
+        /// Place this object for the current frame, or leave it alone until there are two states to draw between.
+        /// Hot path: must not allocate.
         /// </summary>
-        private void PlaceWithoutHistory(ClientEntity client, uint renderTick)
+        /// <param name="deltaTime">Seconds since the last frame, for smoothing corrections.</param>
+        public void Render(float deltaTime)
         {
-            uint tick = client.StateBuffer.Contains(renderTick) ? renderTick : renderTick - 1;
-            if (!client.StateBuffer.Contains(tick)) return;
+            ClientEntity client = Client;
+            if (client == null || !client.TryGetInterpolatedPosition(out Vector2 position)) return;
 
-            StatePayload state = client.StateBuffer[tick];
-            float age = client.Timer + (renderTick - tick) * SimulationMath.FixedDeltaTime;
-            MoveTo(allowExtrapolation ? state.position + state.velocity * age : state.position);
+            SmoothCorrections(client, deltaTime);
+            position += _offset;
+            transform.position = new Vector3(position.x, 0f, position.y);
         }
 
-        private void MoveTo(Vector2 position)
+        /// <summary>
+        /// Start each correction from where this object already was, then close the gap at the same speed at any
+        /// frame rate.
+        /// </summary>
+        private void SmoothCorrections(ClientEntity client, float deltaTime)
         {
-            transform.position = new Vector3(position.x, 0f, position.y);
+            if (!_hasRendered)
+            {
+                // Nothing has been shown yet, so there is no jump to hide.
+                _hasRendered = true;
+                _seenCorrection = client.TotalCorrection;
+            }
+
+            _offset *= Mathf.Exp(-CorrectionSpeed * deltaTime);
+            _offset -= client.TotalCorrection - _seenCorrection;
+            _seenCorrection = client.TotalCorrection;
         }
     }
 }

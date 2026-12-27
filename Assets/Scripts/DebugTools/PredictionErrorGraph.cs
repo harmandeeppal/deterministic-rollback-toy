@@ -14,8 +14,8 @@ namespace DeterministicRollback.DebugTools
         private const float HeaderHeight = 24f;
         private const float MinimumScale = 0.1f; // stops harmless rounding error filling the graph
 
-        [SerializeField] private ClientEntityBehaviour _client;
-        [SerializeField] private ServerEntity _server;
+        private ClientEntityBehaviour _client;
+        private ServerEntity _server;
 
         public PredictionErrorHistory History { get; } = new PredictionErrorHistory(SampleCount);
 
@@ -35,13 +35,14 @@ namespace DeterministicRollback.DebugTools
         {
             if (Event.current.type != EventType.Repaint) return;
 
+            Vector2 screen = GuiScale.Apply();
             float peak = History.Peak;
             float scale = Mathf.Max(peak, MinimumScale);
-            var panel = new Rect(Margin, Screen.height - Height - Margin, Screen.width - 2f * Margin, Height);
+            var panel = new Rect(Margin, screen.y - Height - Margin, screen.x - 2f * Margin, Height);
 
             Fill(panel, new Color(0f, 0f, 0f, 0.6f));
             GUI.Label(new Rect(panel.x + 8f, panel.y + 2f, panel.width, HeaderHeight),
-                $"Prediction error, last 5 s    now {History.Latest:F3}    peak {peak:F3}    full height = {scale:F2} units");
+                $"Prediction error (5 s)   now {History.Latest:F3}   peak {peak:F3}   scale {scale:F2}");
 
             float barWidth = panel.width / SampleCount;
             float barSpace = panel.height - HeaderHeight;

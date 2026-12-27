@@ -3,10 +3,8 @@ using DeterministicRollback.Core;
 namespace DeterministicRollback.Networking
 {
     /// <summary>
-    /// Value-type batch container for 3-tick input redundancy.
-    /// CRITICAL: Prevents reference trap by storing InputPayloads directly (not array reference).
-    /// When added to List, entire struct is COPIED, creating snapshot.
-    /// This prevents delayed packets from seeing mutated data.
+    /// An input and up to two before it, repeated in case their own packets were lost.
+    /// Holds copies, not an array, so a packet in flight cannot change and sending one allocates nothing.
     /// </summary>
     public struct InputBatch
     {

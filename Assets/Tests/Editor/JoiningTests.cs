@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using DeterministicRollback.Core;
@@ -6,202 +8,212 @@ using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.Editor
 {
-    /// <summary>Joining the server through a welcome packet.</summary>
+    /// <summary>Joining the server through a welcome packet, and the first traffic in each direction.</summary>
     public class JoiningTests
     {
-        const uint InputBufferHeadroom = 2;
+        private const float Dt = SimulationMath.FixedDeltaTime;
 
-        static uint ComputeRttTicks(float oneWayMs)
+        private FakeNetworkPipe _network;
+
+        [SetUp]
+        public void SetUp()
         {
-            // Match client logic: use double precision and subtract a tiny epsilon
-            // before ceiling to avoid floating-point upward rounding.
-            double rttMs = oneWayMs * 2.0;
-            double tickMs = 1000.0 / 60.0; // 16.66667ms
-            uint ticks = (uint)System.Math.Ceiling(rttMs / tickMs - 1e-9);
-            return ticks < 3 ? 3u : ticks;
+            _network = new FakeNetworkPipe();
+        }
+
+        // Expected lead: round trip in ticks, rounded up and at least 3, plus 2 spare. One tick is 16.67 ms.
+        [TestCase(0f, 5u)]
+        [TestCase(100f, 8u)]
+        [TestCase(120f, 10u)]
+        [TestCase(200f, 14u)]
+        public void Welcome_StartsTheClientAheadByTheRoundTrip(float roundTripMs, uint expectedLead)
+        {
+            var client = new ClientEntity(_network);
+
+            client.HandleWelcomePacket(Welcome(tick: 200, x: 0f), roundTripMs);
+
+            Assert.AreEqual(200u + expectedLead, client.CurrentTick);
         }
 
         [Test]
-        public void Handshake_Minimum_RTT_Enforced()
+        public void Welcome_ClientContinuesFromTheServerState()
         {
-            var oneWay = 0f;
-            var ticks = ComputeRttTicks(oneWay);
-            Assert.AreEqual(3u, ticks);
-        }
+            var client = new ClientEntity(_network);
+            WelcomePacket welcome = Welcome(tick: 200, x: 3f);
+            welcome.startState.confirmedInputTick = 77;
 
-        [Test]
-        public void Handshake_CurrentTickCalculation_IsCorrect()
-        {
-            uint startTick = 100u;
-            float oneWayMs = 100f; // example
-            var rttTicks = ComputeRttTicks(oneWayMs);
-            var expected = startTick + rttTicks + InputBufferHeadroom;
+            client.HandleWelcomePacket(welcome, roundTripMs: 100f);
 
-            Assert.AreEqual(114u, expected);
-        }
-
-        [Test]
-        public void Handshake_LastConfirmedInputTick_Synced()
-        {
-            // Server welcome packet carries confirmedInputTick
-            var serverState = new StatePayload { tick = 200, position = Vector2.zero, velocity = Vector2.zero, confirmedInputTick = 123 };
-            var welcome = new WelcomePacket { startTick = 200, startState = serverState };
-
-            // Client entity handles welcome packet
-            var client = new ClientEntity();
-            client.HandleWelcomePacket(welcome, oneWayMs: 100f);
-
-            Assert.AreEqual(123u, client.LastServerConfirmedInputTick);
-        }
-
-        [Test]
-        public void Handshake_HandleWelcomePacket_SetsClientTickAndState()
-        {
-            var serverState = new StatePayload { tick = 200, position = new Vector2(3, 4), velocity = Vector2.zero, confirmedInputTick = 77 };
-            var welcome = new WelcomePacket { startTick = 200, startState = serverState };
-
-            var client = new ClientEntity();
-            client.HandleWelcomePacket(welcome, oneWayMs: 50f);
-
-            // Compute expected
-            var rttTicks = ComputeRttTicks(50f);
-            uint expectedStart = welcome.startTick + rttTicks + ClientSession.InputBufferHeadroom;
-
-            Assert.AreEqual(expectedStart, client.CurrentTick);
-            var stored = client.GetState(expectedStart - 1);
-            Assert.AreEqual(new Vector2(3, 4), stored.position);
-            Assert.AreEqual(expectedStart - 1, stored.tick);
+            // Two states, because rendering interpolates between them.
+            foreach (uint tick in new[] { client.CurrentTick - 1, client.CurrentTick })
+            {
+                Assert.AreEqual(tick, client.GetState(tick).tick);
+                Assert.AreEqual(3f, client.GetState(tick).position.x);
+            }
             Assert.AreEqual(77u, client.LastServerConfirmedInputTick);
         }
 
         [Test]
-        public void Handshake_WarpedState_AllowsRingBufferWrite()
+        public void Rejoin_NeverMovesTheClientBackwards()
         {
-            // Simulate server start and client calculation
-            uint serverStartTick = 100u;
-            float oneWayMs = 50f; // RTT 100ms -> ~6 ticks
-            var rttTicks = ComputeRttTicks(oneWayMs);
-            var clientStartTick = serverStartTick + rttTicks + InputBufferHeadroom;
+            var client = new ClientEntity(_network);
+            client.HandleWelcomePacket(Welcome(tick: 200, x: 3f), roundTripMs: 100f);
+            uint tick = client.CurrentTick;
 
-            // Warped state should be written at clientStartTick - 1
-            uint storeTick = clientStartTick - 1;
+            client.HandleWelcomePacket(Welcome(tick: 100, x: 9f), roundTripMs: 100f);
 
-            var rb = new RingBuffer<StatePayload>(4096);
-
-            var warped = new StatePayload { tick = storeTick, position = new Vector2(1, 2), velocity = Vector2.zero, confirmedInputTick = 0 };
-
-            // This should not throw (indexer enforces tick == requested tick on read; write should set slot correctly)
-            rb[storeTick] = warped;
-
-            Assert.IsTrue(rb.Contains(storeTick));
-            var read = rb[storeTick];
-            Assert.AreEqual(warped.position, read.position);
-            Assert.AreEqual(warped.tick, read.tick);
+            Assert.AreEqual(tick, client.CurrentTick);
+            Assert.AreEqual(3f, client.GetState(tick).position.x);
         }
 
         [Test]
-        public void ClientToServer_InputFlow()
+        public void RoundTrip_IsMeasuredFromTheRequest()
         {
-            FakeNetworkPipe.Clear();
+            var connection = new ManualConnection { LocalTime = 10f };
+            var client = new ClientEntity(connection);
+            client.Connect();
 
-            // Setup client and server
-            var client = new ClientEntity();
-            client.Initialize();
-            client.InputProvider = () => Vector2.right;
+            Wait(client, connection, 0.19f);
+            connection.Answer(request: 0, serverTick: 200);
 
-            var go = new GameObject("ServerEntity_TestGO");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
-
-            // Run a few client ticks which should enqueue input batches
-            for (int i = 0; i < 5; i++) client.UpdateWithDelta(SimulationMath.FixedDeltaTime);
-
-            // Deliver pending network packets to server
-            FakeNetworkPipe.ProcessPackets();
-
-            // Server should have received inputs for early ticks (1 and 5)
-            Assert.IsTrue(server.ServerInputBuffer.Contains(1u));
-            Assert.IsTrue(server.ServerInputBuffer.Contains(5u));
-
-            UnityEngine.Object.DestroyImmediate(go);
+            Assert.AreEqual(214u, client.CurrentTick); // 190 ms is 12 ticks, plus 2 spare
         }
 
         [Test]
-        public void ServerToClient_StateFlow()
+        public void NoAnswer_AsksAgainUntilWelcomed()
         {
-            FakeNetworkPipe.Clear();
+            var connection = new ManualConnection();
+            var client = new ClientEntity(connection);
+            client.Connect();
 
-            // Setup client and ensure it subscribes to network events
-            var client = new ClientEntity();
-            client.Initialize();
-            client.InputProvider = () => Vector2.zero;
-            client.UpdateWithDelta(0f); // ensures subscription
+            Wait(client, connection, ClientSession.RetrySeconds * 0.9f);
+            Assert.AreEqual(1, connection.Requests.Count, "too soon to ask again");
 
-            // Setup server and advance it several ticks so it emits states
-            var go = new GameObject("ServerEntity_TestGO");
-            var server = go.AddComponent<ServerEntity>();
-            server.Initialize();
-            for (int i = 0; i < 10; i++) server.UpdateWithDelta(SimulationMath.FixedDeltaTime);
+            Wait(client, connection, ClientSession.RetrySeconds * 0.2f);
+            Assert.AreEqual(2, connection.Requests.Count);
 
-            // Prepare an authoritative state from the server (use current state but set explicit tick)
-            uint targetTick = server.ServerTick - 1u;
-            var authoritative = server.CurrentState;
-            authoritative.tick = targetTick;
-            authoritative.position = new Vector2(9f, 0f);
-
-            // Inject authoritative state directly for deterministic verification
-            client.DebugInjectServerState(authoritative);
-
-            // No time advancement required; the injection performs reconciliation immediately
-            var stored = client.GetState(targetTick);
-            Assert.AreEqual(authoritative.position.x, stored.position.x, 0.0001f);
-
-            UnityEngine.Object.DestroyImmediate(go);
+            connection.Answer(request: 1, serverTick: 200);
+            Wait(client, connection, 5f);
+            Assert.IsTrue(client.HasJoined);
+            Assert.AreEqual(2, connection.Requests.Count, "no need to ask once welcomed");
         }
 
         [Test]
-        public void Handshake_RejectsImpossibleStartTick()
+        public void SlowAnswerAfterARetry_IsTimedFromItsOwnRequest()
         {
-            var rb = new RingBuffer<StatePayload>(4096);
-            // Simulate the server startTick far in the past that client cannot reconcile
-            uint serverStartTick = 1u; // too old
-            var welcome = new WelcomePacket { startTick = serverStartTick, startState = new StatePayload { tick = serverStartTick } };
+            var connection = new ManualConnection();
+            var client = new ClientEntity(connection);
+            client.Connect();
 
-            // Client compute start
-            float oneWayMs = 10f;
-            var rttTicks = (uint)System.Math.Ceiling((oneWayMs * 2.0f) / (1000f / 60f));
-            var clientStartTick = serverStartTick + rttTicks + 2u;
+            Wait(client, connection, 0.59f);
+            Assert.AreEqual(2, connection.Requests.Count);
+            connection.Answer(request: 0, serverTick: 200);
+            Assert.AreEqual(238u, client.CurrentTick, "590 ms is 36 ticks, plus 2 spare");
 
-            // If clientStartTick - 1 wraps much earlier than buffer current head (simulate currentTick large)
-            uint currentTick = 5000u;
-            if (currentTick - welcome.startTick > 4096u)
+            connection.Answer(request: 1, serverTick: 900);
+            Assert.AreEqual(238u, client.CurrentTick, "the second answer is not needed");
+        }
+
+        [Test]
+        public void AnswerThatIncludesASlowFrame_IsAskedForAgain()
+        {
+            var connection = new ManualConnection();
+            var client = new ClientEntity(connection);
+            client.Connect();
+
+            connection.LocalTime = 60f;
+            connection.Answer(request: 0, serverTick: 200);
+            Assert.IsFalse(client.HasJoined);
+            Assert.AreEqual(2, connection.Requests.Count, "asks again without waiting");
+
+            Wait(client, connection, 0.09f);
+            connection.Answer(request: 1, serverTick: 300);
+            Assert.AreEqual(308u, client.CurrentTick); // 90 ms is 6 ticks, plus 2 spare
+        }
+
+        [Test]
+        public void MachineThatIsAlwaysSlow_StillJoins()
+        {
+            var connection = new ManualConnection();
+            var client = new ClientEntity(connection);
+            client.Connect();
+
+            for (int frame = 0; frame < 20 && !client.HasJoined; frame++)
             {
-                Assert.Pass(); // expected: client should treat this as needing full reconnect or reject
+                connection.LocalTime += 0.08f; // 12 frames per second
+                connection.Answer(request: connection.Requests.Count - 1, serverTick: 200);
+                client.UpdateWithDelta(0f);
             }
-            else
+
+            Assert.IsTrue(client.HasJoined);
+        }
+
+        [Test]
+        public void ClientInputs_ReachTheServer()
+        {
+            var client = new ClientEntity(_network) { InputProvider = () => Vector2.right };
+            var server = new ServerEntity(_network);
+
+            for (int i = 0; i < 5; i++) client.UpdateWithDelta(Dt);
+            _network.ProcessPackets();
+
+            for (uint tick = 1; tick <= 5; tick++)
             {
-                Assert.Inconclusive("Test environment didn't simulate extreme wrap; adjust ticks");
+                Assert.IsTrue(server.ServerInputBuffer.Contains(tick), $"input {tick}");
+                Assert.AreEqual(Vector2.right, server.ServerInputBuffer[tick].inputVector);
             }
         }
 
         [Test]
-        public void Handshake_BufferWrap_Safe()
+        public void ServerStates_ReachTheClient()
         {
-            // Ensure writing warped tick near buffer wrap does not throw
-            var rb = new RingBuffer<StatePayload>(4096);
-            uint nearWrapTick = 4095u + 65536u; // large tick ensuring mod wrap
-            var warped = new StatePayload { tick = 5000u, position = Vector2.zero, velocity = Vector2.zero, confirmedInputTick = 0 };
+            var client = new ClientEntity(_network);
+            var server = new ServerEntity(_network);
+            server.ForceDesync(); // somewhere other than the client's spawn position
 
-            // Client will set stored tick to storeIndex = (clientStartTick - 1). Even if storeIndex modulo buffer collides, RingBuffer indexer write should set the slot tick correctly.
-            uint storeIndex = nearWrapTick % (uint)rb.Capacity;
+            for (int i = 0; i < 10; i++) server.UpdateWithDelta(Dt);
+            _network.ProcessPackets();
+            client.UpdateWithDelta(0f);
 
-            // Write using the public api
-            uint storeTick = nearWrapTick; // simulated desired tick
-            rb[storeTick] = warped;
+            Assert.AreEqual(server.CurrentState.tick, client.CurrentTick);
+            Assert.AreEqual(1f, client.GetState(client.CurrentTick).position.x);
+        }
 
-            Assert.IsTrue(rb.Contains(storeTick));
-            var read = rb[storeTick];
-            Assert.AreEqual(warped.position, read.position);
+        /// <summary>Let time pass in steps shorter than a frame.</summary>
+        private static void Wait(ClientEntity client, ManualConnection connection, float seconds)
+        {
+            const int Steps = 100;
+            for (int i = 0; i < Steps; i++)
+            {
+                connection.LocalTime += seconds / Steps;
+                client.UpdateWithDelta(0f);
+            }
+        }
+
+        private static WelcomePacket Welcome(uint tick, float x)
+        {
+            var state = new StatePayload { tick = tick, position = new Vector2(x, 0f) };
+            return new WelcomePacket { startTick = tick, startState = state };
+        }
+
+        /// <summary>A connection whose clock and answers the test controls.</summary>
+        private class ManualConnection : IClientConnection
+        {
+            public event Action<WelcomePacket> OnWelcomeReceived;
+            public event Action<StatePayload> OnStateReceived { add { } remove { } } // no states here
+
+            public List<JoinRequest> Requests { get; } = new List<JoinRequest>();
+            public float LocalTime { get; set; }
+
+            public void SendInput(InputBatch batch) { }
+            public void SendJoinRequest(JoinRequest request) => Requests.Add(request);
+
+            public void Answer(int request, uint serverTick)
+            {
+                WelcomePacket welcome = Welcome(serverTick, x: 0f);
+                welcome.requestSentAt = Requests[request].sentAt;
+                OnWelcomeReceived?.Invoke(welcome);
+            }
         }
     }
 }

@@ -5,19 +5,12 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using DeterministicRollback.DebugTools;
 using DeterministicRollback.Entities;
-using DeterministicRollback.Networking;
 
 namespace DeterministicRollback.Tests.PlayMode
 {
     /// <summary>Loads the real demo scene and checks that it runs and corrects itself.</summary>
     public class RollbackDemoTests
     {
-        [SetUp]
-        public void SetUp()
-        {
-            FakeNetworkPipe.Clear();
-        }
-
         [UnityTest]
         public IEnumerator MainScene_JoinsMovesAndCorrectsAForcedDesync()
         {
@@ -25,6 +18,11 @@ namespace DeterministicRollback.Tests.PlayMode
 
             var demo = Object.FindAnyObjectByType<RollbackDemo>();
             Assert.IsNotNull(demo, "MainScene must contain a RollbackDemo");
+
+            foreach (MeshFilter shape in demo.GetComponentsInChildren<MeshFilter>())
+            {
+                Assert.IsNotNull(shape.sharedMesh, $"{shape.name} has no mesh");
+            }
 
             yield return new WaitForSeconds(2f);
             ClientEntity client = demo.Client.Client;

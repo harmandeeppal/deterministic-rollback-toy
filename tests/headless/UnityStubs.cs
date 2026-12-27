@@ -18,6 +18,7 @@ namespace UnityEngine
         public static Vector2 operator *(Vector2 a, float s) => new Vector2(a.x * s, a.y * s);
         public static bool operator ==(Vector2 a, Vector2 b) => a.Equals(b);
         public static bool operator !=(Vector2 a, Vector2 b) => !a.Equals(b);
+        public static Vector2 ClampMagnitude(Vector2 v, float max) => v.magnitude > max ? v * (max / v.magnitude) : v;
         public float magnitude => MathF.Sqrt(x * x + y * y);
         public static float Distance(Vector2 a, Vector2 b) => (a - b).magnitude;
         public static Vector2 Lerp(Vector2 a, Vector2 b, float t) => a + (b - a) * Mathf.Clamp01(t);
@@ -39,6 +40,9 @@ namespace UnityEngine
         public const float Deg2Rad = MathF.PI / 180f;
         public static float Cos(float f) => MathF.Cos(f);
         public static float Sin(float f) => MathF.Sin(f);
+        public static float Exp(float power) => MathF.Exp(power);
+        public static float Min(float a, float b) => Math.Min(a, b);
+        public static float Max(float a, float b) => Math.Max(a, b);
         public static float Clamp(float v, float min, float max) => Math.Clamp(v, min, max);
         public static float Clamp01(float v) => Math.Clamp(v, 0f, 1f);
     }
@@ -49,6 +53,23 @@ namespace UnityEngine
         public static float unscaledTime;
         public static float timeScale = 1f;
         public static float realtimeSinceStartup => unscaledTime;
+    }
+
+    public static class Screen
+    {
+        public static int width => 960;
+        public static int height => 600;
+        public static float dpi => 96f;
+    }
+
+    public struct Matrix4x4
+    {
+        public static Matrix4x4 Scale(Vector3 scale) => default;
+    }
+
+    public static class GUI
+    {
+        public static Matrix4x4 matrix;
     }
 
     public static class Application
@@ -75,7 +96,9 @@ namespace UnityEngine
 
     public static class Input
     {
-        public static bool GetKey(KeyCode key) => false;
+        /// <summary>Keys the test is holding down.</summary>
+        public static readonly System.Collections.Generic.HashSet<KeyCode> Held = new System.Collections.Generic.HashSet<KeyCode>();
+        public static bool GetKey(KeyCode key) => Held.Contains(key);
     }
 
     public class Object
@@ -91,6 +114,7 @@ namespace UnityEngine
 
     public class MonoBehaviour : Object
     {
+        public GameObject gameObject { get; internal set; }
         public Transform transform { get; } = new Transform();
     }
 
@@ -104,7 +128,7 @@ namespace UnityEngine
 
         public T AddComponent<T>() where T : MonoBehaviour, new()
         {
-            var component = new T();
+            var component = new T { gameObject = this };
             _components.Add(component);
             Send(component, "Awake");
             Send(component, "OnEnable");
@@ -124,6 +148,9 @@ namespace UnityEngine
             target.GetType().GetMethod(message, Flags)?.Invoke(target, null);
         }
     }
+
+    [AttributeUsage(AttributeTargets.Class)]
+    public class DefaultExecutionOrderAttribute : Attribute { public DefaultExecutionOrderAttribute(int order) { } }
 
     [AttributeUsage(AttributeTargets.Field)]
     public class TooltipAttribute : Attribute { public TooltipAttribute(string text) { } }
