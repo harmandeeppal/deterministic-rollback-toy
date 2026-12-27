@@ -31,7 +31,8 @@ client's clock now, minus that stamp. The two clocks are never compared, so they
 
 - Joining works under packet loss, and the client uses only what a real one could know.
 - The measurement includes time spent waiting for the next frame, so the client may start a tick or two further ahead.
-- The round trip is measured only when joining or rejoining. If latency falls, the client keeps its larger lead.
+- The round trip is measured only when joining or rejoining. If latency falls,
+  [ADR-020](adr-020-trim-extra-lead.md) gives the extra lead back.
 - Below 20 frames per second, joining takes about a second longer and the lead is less exact. If inputs then arrive
   late, the client rejoins.
 

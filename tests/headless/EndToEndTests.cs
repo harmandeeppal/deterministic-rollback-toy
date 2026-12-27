@@ -122,6 +122,84 @@ namespace DeterministicRollback.HeadlessTests
         }
 
         [Test]
+        public void LatencyRisesThenFalls_LeadReturnsToNormal()
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            Run(5 * Second);
+            uint normalLead = _client.CurrentTick - _server.ServerTick;
+            SetNetwork(1000f, 0f);
+            Run(10 * Second);
+            Assert.Greater(_client.CurrentTick - _server.ServerTick, 60u);
+            int rollbacks = _client.RollbackCount;
+
+            SetNetwork(50f, 0f);
+            Run(20 * Second);
+            Assert.AreEqual(normalLead, _client.CurrentTick - _server.ServerTick, 2);
+            Assert.AreEqual(20 * Second, _serverTicksWithInput, "every input must still arrive in time");
+
+            Run(20 * Second);
+            Assert.AreEqual(normalLead, _client.CurrentTick - _server.ServerTick, 2, "must settle, not keep shrinking");
+            Assert.AreEqual(rollbacks, _client.RollbackCount);
+        }
+
+        [Test]
+        public void LatencyRisesAgainWhileTrimming_StopsTrimming()
+        {
+            SetNetwork(1000f, 0f);
+            _client.Connect();
+            Run(10 * Second);
+            SetNetwork(50f, 0f);
+            Run(3 * Second);
+            Assert.Less(_client.CurrentTick - _server.ServerTick, 60u, "should be giving lead back");
+
+            SetNetwork(1000f, 0f);
+            Run(7 * Second); // a late state shows it, then rejoining takes a 2 second round trip
+            Run(10 * Second);
+
+            Assert.AreEqual(10 * Second, _serverTicksWithInput);
+        }
+
+        [Test]
+        public void SteadyLatencyWithLoss_KeepsTheLead()
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            Run(5 * Second);
+            SetNetwork(50f, 0.3f);
+            uint lead = _client.CurrentTick - _server.ServerTick;
+
+            Run(60 * Second);
+
+            Assert.AreEqual(lead, _client.CurrentTick - _server.ServerTick);
+        }
+
+        [Test]
+        public void StateOvertakenOnTheWay_DoesNotUndoANewerCorrection()
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            Run(5 * Second);
+            SetNetwork(50f, 1f); // from here, only the states sent by hand arrive
+            Run(5);
+
+            _server.ForceDesync();
+            Run(1);
+            StatePayload older = _server.CurrentState;
+            _server.ForceDesync();
+            Run(1);
+            _network.SendState(_server.CurrentState, 0f, 0f);
+            Run(1);
+            int rollbacks = _client.RollbackCount;
+            Assert.Greater(rollbacks, 0);
+
+            _network.SendState(older, 0f, 0f);
+            Run(1);
+
+            Assert.AreEqual(rollbacks, _client.RollbackCount);
+        }
+
+        [Test]
         public void OneDesync_CausesOneRollback()
         {
             SetNetwork(50f, 0f);

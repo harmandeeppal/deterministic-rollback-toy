@@ -1,7 +1,8 @@
 # ADR-016: Join before simulating, and rejoin when out of step
 
 - **Date:** 2026-12-25
-- **Status:** Accepted. [ADR-019](adr-019-measured-round-trip.md) replaces its last two consequences.
+- **Status:** Accepted. [ADR-019](adr-019-measured-round-trip.md) replaces its last two consequences, and
+  [ADR-020](adr-020-trim-extra-lead.md) the one before them.
 - **Code:** `ClientEntity.Connect` and `HandleWelcomePacket`
 
 ## Context

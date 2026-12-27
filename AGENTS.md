@@ -38,7 +38,8 @@ Unity's own suites run on GitHub for every pull request. To run them locally, us
 - Nothing is global: pass the network in ([ADR-017](docs/adr/adr-017-network-passed-in.md)). Do not add static state.
 - Hot paths allocate no memory: no LINQ, closures, boxing or new collections per tick or frame. Tests enforce this.
 - The client runs ahead of the server so inputs arrive in time. Read
-  [ADR-016](docs/adr/adr-016-join-and-rejoin.md) and [ADR-019](docs/adr/adr-019-measured-round-trip.md) before changing how it joins.
+  [ADR-016](docs/adr/adr-016-join-and-rejoin.md), [ADR-019](docs/adr/adr-019-measured-round-trip.md) and
+  [ADR-020](docs/adr/adr-020-trim-extra-lead.md) before changing how it joins or keeps its lead.
 
 ## Pitfalls
 

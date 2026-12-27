@@ -37,6 +37,7 @@ namespace DeterministicRollback.Entities
         public bool IsWaitingToJoin => _isManaged && !HasJoined;
 
         private readonly IClientConnection _network;
+        private readonly LeadTrimmer _leadTrimmer = new LeadTrimmer();
         private bool _isManaged; // set by Connect(): join before simulating, rejoin when out of step
         private bool _awaitingWelcome;
         private float _lastRequestAt;
@@ -136,6 +137,7 @@ namespace DeterministicRollback.Entities
             startTick = serverTick + rttTicks + InputBufferHeadroom;
 
             _starvedStates = 0;
+            _leadTrimmer.Reset();
             if (HasJoined && startTick <= currentTick) return false;
 
             _startTick = startTick;
@@ -149,8 +151,12 @@ namespace DeterministicRollback.Entities
             return HasJoined && serverTick < _startTick;
         }
 
+        /// <summary>Time to simulate for a frame. Slightly less than all of it while too far ahead of the server.</summary>
+        public float Pace(float deltaTime, uint currentTick) => _leadTrimmer.Pace(deltaTime, currentTick);
+
         /// <summary>
-        /// Rejoin after a run of states simulated without our input: we are no longer far enough ahead.
+        /// Rejoin after a run of states simulated without our input, as we are no longer far enough ahead.
+        /// If inputs arrive much too early instead, start giving the extra lead back.
         /// </summary>
         public void CheckInputsArriveInTime(StatePayload serverState)
         {
@@ -158,6 +164,7 @@ namespace DeterministicRollback.Entities
 
             _starvedStates = serverState.confirmedInputTick < serverState.tick ? _starvedStates + 1 : 0;
             if (_starvedStates >= StarvedStatesBeforeRejoin) RequestWelcome();
+            if (_isManaged) _leadTrimmer.Observe(serverState);
         }
     }
 }
