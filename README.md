@@ -8,7 +8,7 @@
 
 **[Play the demo in your browser](https://harmandeeppal.github.io/deterministic-rollback-toy/)** (best on a computer, about 10 MB)
 
-![The demo: forced desyncs and 30% packet loss, each corrected by a rollback](docs/images/rollback-demo.gif)
+![The demo: two forced desyncs are corrected, then latency rises to 306 ms and packet loss to 30% without a snap](docs/images/rollback-demo.gif)
 
 ## What it shows
 
