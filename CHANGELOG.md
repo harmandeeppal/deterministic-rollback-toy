@@ -14,6 +14,7 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Joining the server through a request and welcome packet, and rejoining when the client falls out of step
   ([ADR-016](docs/adr/adr-016-join-and-rejoin.md)).
 - Replay benchmark, MIT licence, and rule files for the `dev` and `main` branches.
+- Stress test: 40 sessions with random latency, loss, clock jumps and desyncs must each settle.
 
 ### Changed
 - Join requests and welcomes can be lost like any other packet, and the client asks again every half second.

@@ -395,5 +395,38 @@ namespace DeterministicRollback.HeadlessTests
             Assert.AreEqual(0, _client.RollbackCount);
             Assert.AreEqual(0, otherClient.RollbackCount);
         }
+
+        [Test]
+        public void AfterAnyTrouble_ASessionSettles([NUnit.Framework.Range(0, 39)] int seed)
+        {
+            // Half the sessions steer by hand, so the server's guesses for missing inputs are often wrong.
+            var random = new System.Random(seed);
+            Random.InitState(seed);
+            Vector2 steering = Vector2.zero;
+            _client.UseAutoMove = seed % 2 == 0;
+            _client.InputProvider = () => steering;
+            _client.Connect();
+
+            for (int change = 0; change < 6; change++)
+            {
+                SetNetwork(random.Next(0, 1001), random.Next(0, 51) / 100f);
+                for (int frame = 0; frame < 5 * Second; frame++)
+                {
+                    if (random.Next(20) == 0) steering = new Vector2(random.Next(-1, 2), random.Next(-1, 2));
+                    if (random.Next(300) == 0) _server.ForceDesync();
+                    if (random.Next(600) == 0) Time.unscaledTime += random.Next(1, 5); // the clock jumps
+                    Run(1);
+                }
+            }
+
+            SetNetwork(50f, 0f);
+            Run(30 * Second);
+            int rollbacks = _client.RollbackCount;
+            Run(10 * Second);
+
+            Assert.That(_client.CurrentTick - _server.ServerTick, Is.InRange(4u, 9u), "ticks ahead");
+            Assert.AreEqual(rollbacks, _client.RollbackCount, "no more corrections");
+            Assert.AreEqual(10 * Second, _serverTicksWithInput, "every input in time");
+        }
     }
 }
