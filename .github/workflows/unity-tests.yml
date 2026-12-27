@@ -1,7 +1,7 @@
 name: Unity Tests
 
-# Runs the EditMode and PlayMode suites in Unity on GitHub's machines, then builds the browser demo
-# and, on main, publishes it to GitHub Pages.
+# Runs the EditMode and PlayMode suites in Unity on GitHub's machines. For a release, also builds the browser
+# demo: once on the pull request into main, to try before merging, and again on main, to publish it to GitHub Pages.
 # Skipped until the repository variable UNITY_CI is "true". Setup: docs/unity-ci-setup.md
 
 on:
@@ -72,7 +72,9 @@ jobs:
   web-build:
     name: Build browser demo
     needs: test # also keeps the two jobs from using the licence at once
-    if: github.event_name != 'pull_request'
+    # Pull requests into dev skip this to stay fast. A bug can pass every test and still show in a browser, so releases
+    # do not.
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
