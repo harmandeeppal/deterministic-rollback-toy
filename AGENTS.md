@@ -9,7 +9,7 @@ clear code and honest documentation matter as much as features. Start with [READ
 |---|---|
 | `Assets/Scripts/Core` | Payload structs, `RingBuffer`, and `SimulationMath` (the one physics step) |
 | `Assets/Scripts/Networking` | `FakeNetworkPipe`: in-process network, and the only place latency and loss are set. Client and server see only `IClientConnection` and `IServerConnection` |
-| `Assets/Scripts/Entities` | `ServerEntity`, `ClientEntity` (prediction, rollback), `ClientSession` (joining), `InterpolatedEntity` |
+| `Assets/Scripts/Entities` | `ServerEntity`, `ClientEntity` (prediction, rollback), `ClientSession` (joining), `LeadTrimmer` (staying the right distance ahead), `InterpolatedEntity` |
 | `Assets/Scripts/DebugTools` | `RollbackDemo` builds the whole demo scene in code; controls and error graph |
 | `Assets/Tests` | Unity EditMode and PlayMode suites |
 | `tests/headless` | Compiles the real source against `UnityStubs.cs`, so most tests run without Unity |

@@ -87,7 +87,7 @@ Two limits keep the client from falling into a spiral: it simulates at most 10 t
 
 | Suite | Tests | Where it runs | Status |
 |---|---|---|---|
-| `tests/headless` | 130 | GitHub Actions, or any machine with .NET | See the badge at the top |
+| `tests/headless` | 170 | GitHub Actions, or any machine with .NET | See the badge at the top |
 | EditMode and PlayMode | 92 | Unity 6000.3.2f1 on GitHub Actions | See the badge at the top |
 
 `tests/headless` includes 82 of the 92 Unity tests, plus regression and end-to-end tests of its own.
