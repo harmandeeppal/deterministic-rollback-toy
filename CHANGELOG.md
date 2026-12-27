@@ -17,6 +17,9 @@ Notable changes, newest first. The project has no numbered releases yet.
 - Stress test: 40 sessions with random latency, loss, clock jumps and desyncs must each settle.
 
 ### Changed
+- When latency rises, the client runs fast to catch up instead of jumping, and the server repeats the last input it
+  knows until inputs are on time again ([ADR-021](docs/adr/adr-021-no-snaps-when-latency-rises.md)).
+- Cubes have drag, so they have a top speed and slow down when you let go.
 - Join requests and welcomes can be lost like any other packet, and the client asks again every half second.
 - The client measures its delay to the server instead of reading it from the network settings
   ([ADR-019](docs/adr/adr-019-measured-round-trip.md)).

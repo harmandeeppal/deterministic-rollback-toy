@@ -41,7 +41,7 @@ If packet at Tick 100 is lost, server still receives Input100 in Tick 101 or 102
 - **Room to grow:** Nothing in the clock waits for a client. The demo itself supports one client.
 - **Lockstep comparison:** In lockstep, one laggy client blocks everyone. Here, only the laggy client experiences corrections.
 
-**Server Prediction:** When client input is missing, server repeats the previous tick's input, or uses zero if that is missing too. Client reconciles when state arrives.
+**Server Prediction:** When client input is missing, server repeats the last input it knows, even one that came too late for its own tick, and stops after 1.5 seconds of silence. Client reconciles when state arrives.
 
 ---
 
@@ -71,7 +71,7 @@ This eliminates lag but causes visible jitter when rollbacks occur.
 - **Corrections preserve authority:** If server truly missed an input, the resulting mismatch triggers a rollback to the server's state.
 
 **confirmedInputTick Purpose:**
-1. **Staying in step:** After 30 states in a row without its input, the client rejoins the server ([ADR-016](adr/adr-016-join-and-rejoin.md))
+1. **Staying in step:** After 30 states in a row without its input, the client asks for a new welcome ([ADR-016](adr/adr-016-join-and-rejoin.md)), then runs fast to catch up, or jumps if far behind ([ADR-021](adr/adr-021-no-snaps-when-latency-rises.md))
 2. **Possible bandwidth saving (not implemented):** Stop repeating inputs that are already confirmed
 
 **Not used as a gate:** Client does NOT discard unconfirmed inputs during reconciliation. This would cause perceived input lag and defeat client-side prediction.

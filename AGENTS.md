@@ -9,7 +9,7 @@ clear code and honest documentation matter as much as features. Start with [READ
 |---|---|
 | `Assets/Scripts/Core` | Payload structs, `RingBuffer`, and `SimulationMath` (the one physics step) |
 | `Assets/Scripts/Networking` | `FakeNetworkPipe`: in-process network, and the only place latency and loss are set. Client and server see only `IClientConnection` and `IServerConnection` |
-| `Assets/Scripts/Entities` | `ServerEntity`, `ClientEntity` (prediction, rollback), `ClientSession` (joining), `LeadTrimmer` (staying the right distance ahead), `InterpolatedEntity` |
+| `Assets/Scripts/Entities` | `ServerEntity`, `ClientEntity` (prediction, rollback), `ClientSession` (joining), `LeadKeeper` (staying the right distance ahead), `InterpolatedEntity` |
 | `Assets/Scripts/DebugTools` | `RollbackDemo` builds the whole demo scene in code; controls and error graph |
 | `Assets/Tests` | Unity EditMode and PlayMode suites |
 | `tests/headless` | Compiles the real source against `UnityStubs.cs`, so most tests run without Unity |
@@ -38,8 +38,8 @@ Unity's own suites run on GitHub for every pull request. To run them locally, us
 - Nothing is global: pass the network in ([ADR-017](docs/adr/adr-017-network-passed-in.md)). Do not add static state.
 - Hot paths allocate no memory: no LINQ, closures, boxing or new collections per tick or frame. Tests enforce this.
 - The client runs ahead of the server so inputs arrive in time. Read
-  [ADR-016](docs/adr/adr-016-join-and-rejoin.md), [ADR-019](docs/adr/adr-019-measured-round-trip.md) and
-  [ADR-020](docs/adr/adr-020-trim-extra-lead.md) before changing how it joins or keeps its lead.
+  [ADR-016](docs/adr/adr-016-join-and-rejoin.md), [ADR-019](docs/adr/adr-019-measured-round-trip.md),
+  [ADR-020](docs/adr/adr-020-trim-extra-lead.md) and [ADR-021](docs/adr/adr-021-no-snaps-when-latency-rises.md) before changing how it joins or keeps its lead.
 
 ## Pitfalls
 
