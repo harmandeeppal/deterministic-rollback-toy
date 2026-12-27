@@ -47,6 +47,10 @@
           {
             "context": "Run Unity Tests",
             "integration_id": 15368
+          },
+          {
+            "context": "Build browser demo",
+            "integration_id": 15368
           }
         ]
       }

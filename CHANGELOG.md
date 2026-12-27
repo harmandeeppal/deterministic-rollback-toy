@@ -37,7 +37,8 @@ Notable changes, newest first. The project has no numbered releases yet.
 - The browser page is titled "Deterministic Rollback Toy".
 - Removed Unity's unused AI and multiplayer-centre packages.
 - Removed `DebugCubes` and its 8 tests, `GCVerificationUI`, and the January planning notes. The demo used none of them.
-- Pull requests need the Unity suites to pass, as well as the simulation tests. The browser demo is built only on `main`.
+- Pull requests need the Unity suites to pass, as well as the simulation tests. Pull requests
+  into `main` must also build the browser demo, so it can be tried before a release.
 - Latency and packet loss are set only on `FakeNetworkPipe`. The `latencyMs` and `lossChance` fields on
   `ClientEntity`, `ClientEntityBehaviour` and `ServerEntity` are gone.
 - The 300-tick stress test asserts zero allocations. It used to pass whatever happened.

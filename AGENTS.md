@@ -65,7 +65,8 @@ Unity's own suites run on GitHub for every pull request. To run them locally, us
    report it as passed.
 
 Merging into `main` rebuilds and publishes the [browser demo](https://harmandeeppal.github.io/deterministic-rollback-toy/),
-so ask the owner first.
+so ask the owner first. The release pull request builds it before the merge: download `browser-demo` from its run and try
+it in a browser, as bugs have passed every test and shown up only there.
 
 The repository is public. Never commit passwords, Unity licence files (`.ulf`, `.alf`) or personal details. The Unity
 login exists only as GitHub secrets.
