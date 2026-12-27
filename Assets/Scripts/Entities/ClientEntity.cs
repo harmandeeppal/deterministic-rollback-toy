@@ -262,13 +262,16 @@ namespace DeterministicRollback.Entities
 
             bool wasDrawn = TryGetInterpolatedPosition(out Vector2 drawnBefore);
 
-            // Start from the server's state as the best guess; reconciliation corrects it once the server
-            // reaches these ticks. Two entries, because rendering interpolates between two states.
+            // Work out where the server will be by our first tick. Until then it repeats the last input it knows from us, or
+            // none if we are new. Reconciliation corrects any error once the server gets there.
+            InputPayload held = InputBuffer.Contains(CurrentTick) ? InputBuffer[CurrentTick] : default;
             StatePayload state = welcome.startState;
-            state.tick = clientStartTick - 1;
-            StateBuffer[clientStartTick - 1] = state;
-            state.tick = clientStartTick;
-            StateBuffer[clientStartTick] = state;
+            for (uint tick = welcome.startTick; tick <= clientStartTick; tick++)
+            {
+                held.tick = tick;
+                SimulationMath.Integrate(ref state, ref held);
+                StateBuffer[tick] = state;
+            }
 
             LastServerConfirmedInputTick = welcome.startState.confirmedInputTick;
             CurrentTick = clientStartTick;

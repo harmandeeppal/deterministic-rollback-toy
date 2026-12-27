@@ -48,22 +48,38 @@ namespace DeterministicRollback.Tests.Editor
         }
 
         [Test]
-        public void ServerEntity_MissingInput_RepeatsThePreviousOneOnce()
+        public void ServerEntity_MissingInput_RepeatsTheLastOneUntilTheClientGoesSilent()
         {
             var server = new ServerEntity(_network);
             var batch = new InputBatch { i0 = new InputPayload { tick = 1, inputVector = Vector2.right }, count = 1 };
             _network.SendInput(batch, 0f, 0f);
             _network.ProcessPackets();
 
+            float speed = 0f;
+            for (int tick = 1; tick <= ServerEntity.MaxHeldTicks; tick++)
+            {
+                server.UpdateWithDelta(1f / 60f);
+                Assert.Greater(server.CurrentState.velocity.x, speed, $"still pushed at tick {tick}");
+                speed = server.CurrentState.velocity.x;
+            }
+
             server.UpdateWithDelta(1f / 60f);
-            float oneStep = server.CurrentState.velocity.x;
-            Assert.Greater(oneStep, 0f);
+            Assert.Less(server.CurrentState.velocity.x, speed, "nobody is there any more");
+        }
 
-            server.UpdateWithDelta(1f / 60f); // tick 2 is missing: repeat tick 1
-            Assert.AreEqual(2f * oneStep, server.CurrentState.velocity.x, 0.0001f);
+        [Test]
+        public void ServerEntity_LateInput_GuidesTheTicksThatFollow()
+        {
+            var server = new ServerEntity(_network);
+            for (int i = 0; i < 10; i++) server.UpdateWithDelta(1f / 60f);
+            Assert.AreEqual(0f, server.CurrentState.velocity.x);
 
-            server.UpdateWithDelta(1f / 60f); // tick 3 is missing, and so is tick 2: no input
-            Assert.AreEqual(2f * oneStep, server.CurrentState.velocity.x, 0.0001f);
+            _network.SendInput(new InputBatch { i0 = new InputPayload { tick = 5, inputVector = Vector2.right }, count = 1 }, 0f, 0f);
+            _network.ProcessPackets();
+            server.UpdateWithDelta(1f / 60f);
+
+            Assert.Greater(server.CurrentState.velocity.x, 0f);
+            Assert.AreEqual(0u, server.LastConfirmedInputTick, "late inputs are not confirmed, so the client can tell");
         }
 
         [Test]

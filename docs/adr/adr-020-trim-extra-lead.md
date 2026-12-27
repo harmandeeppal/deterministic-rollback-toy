@@ -1,6 +1,6 @@
 # ADR-020: Give back extra lead by running slightly slow
 
-Date: 2026-12-26. Status: accepted.
+Date: 2026-12-26. Status: accepted. `LeadTrimmer` became `LeadKeeper` in [ADR-021](adr-021-no-snaps-when-latency-rises.md).
 
 ## Problem
 
@@ -37,5 +37,5 @@ Ticks are still exactly 1/60 s. Only how often they run changes, so the simulati
 
 ## Verification
 
-`LeadTrimmerTests` covers the decision by itself. `tests/headless/EndToEndTests.cs` raises and lowers latency, raises it
+`LeadKeeperTests` covers the decision by itself. `tests/headless/EndToEndTests.cs` raises and lowers latency, raises it
 again during a trim, and checks that steady loss does not shrink the lead.

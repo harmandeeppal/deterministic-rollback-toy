@@ -37,9 +37,6 @@ namespace DeterministicRollback.Tests.Editor
             }
 
             // After 1 second with force=10, should have moved right
-            // velocity += inputVector * 10 * dt => velocity += (1,0) * 10 * (1/60) = (0.1667, 0) per tick
-            // After 60 ticks: velocity = 10 m/s
-            // position += velocity * dt integrated over 60 ticks
             Assert.Greater(state.position.x, 2f, "Should have moved at least 2 units right");
             Assert.Less(state.position.x, 6f, "Should not have moved more than 6 units right");
             Assert.AreEqual(0f, state.position.y, 0.0001f, "Should not have moved vertically");
@@ -54,9 +51,25 @@ namespace DeterministicRollback.Tests.Editor
 
             SimulationMath.Integrate(ref state, ref input);
 
-            // With zero input, velocity should decay/stay same, position should still update
             Assert.Greater(state.position.x, 0f, "Position should update based on existing velocity");
             Assert.AreEqual(1u, state.tick);
+        }
+
+        [Test]
+        public void Drag_LimitsSpeedAndStopsTheCubeWhenLetGo()
+        {
+            var state = new StatePayload();
+            for (uint i = 1; i <= 1200; i++) Step(ref state, i, Vector2.right);
+            Assert.AreEqual(10f, state.velocity.x, 0.2f, "holding a direction levels off");
+
+            for (uint i = 1201; i <= 1500; i++) Step(ref state, i, Vector2.zero);
+            Assert.Less(state.velocity.x, 0.1f, "almost still 5 seconds after letting go");
+        }
+
+        private static void Step(ref StatePayload state, uint tick, Vector2 direction)
+        {
+            var input = new InputPayload { tick = tick, inputVector = direction };
+            SimulationMath.Integrate(ref state, ref input);
         }
 
         [Test]

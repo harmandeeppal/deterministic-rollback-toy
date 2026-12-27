@@ -65,6 +65,23 @@ namespace DeterministicRollback.HeadlessTests
             }
         }
 
+        private static Vector2 Drawn(InterpolatedEntity view)
+        {
+            Vector3 position = view.transform.position;
+            return new Vector2(position.x, position.z);
+        }
+
+        /// <summary>The server and network carry on without the client.</summary>
+        private void FreezeClient(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                Time.unscaledTime += Dt;
+                _network.ProcessPackets();
+                _server.UpdateWithDelta(Dt);
+            }
+        }
+
         private float WorstError()
         {
             Assert.IsNotEmpty(_errors, "the server never reached a tick the client had predicted");
@@ -282,11 +299,56 @@ namespace DeterministicRollback.HeadlessTests
             Run(5 * Second);
 
             SetNetwork(300f, 0f);
-            Run(5 * Second);
+            Run(8 * Second); // errors too small to correct take a few seconds to add up to one that is not
 
             Run(5 * Second);
             Assert.AreEqual(5 * Second, _serverTicksWithInput);
             Assert.LessOrEqual(WorstError(), ClientEntity.ReconciliationTolerance);
+        }
+
+        [TestCase(150f, 0f)]
+        [TestCase(300f, 0f)]
+        [TestCase(600f, 0f)]
+        [TestCase(1000f, 0f)]
+        [TestCase(600f, 0.3f)]
+        [TestCase(1000f, 0.5f)]
+        public void LatencyOrLossRising_NeverSnapsTheRenderedCube(float latencyMs, float loss)
+        {
+            SetNetwork(50f, 0f);
+            _client.Connect();
+            var view = new GameObject("view").AddComponent<InterpolatedEntity>();
+            view.DebugSetClient(_client);
+            Run(5 * Second);
+            view.Render(Dt);
+
+            SetNetwork(latencyMs, loss);
+            float longestStep = 0f;
+            for (int frame = 0; frame < 25 * Second; frame++)
+            {
+                Vector2 before = Drawn(view);
+                Run(1);
+                view.Render(Dt);
+                longestStep = System.Math.Max(longestStep, Vector2.Distance(before, Drawn(view)));
+            }
+
+            // Top speed is 10 units per second, or 0.17 per frame. The cube is 0.8 wide.
+            Assert.Less(longestStep, 0.4f);
+        }
+
+        [Test]
+        public void RejoiningAfterALongFreeze_NeedsNoSecondJump()
+        {
+            SetNetwork(200f, 0f);
+            _client.Connect();
+            Run(10 * Second);
+            FreezeClient(3 * Second);
+
+            uint tick = _client.CurrentTick;
+            while (_client.CurrentTick < tick + ClientSession.MaxCatchUpTicks) Run(1);
+
+            Vector2 afterJump = _client.TotalCorrection;
+            Run(5 * Second);
+            Assert.Less(Vector2.Distance(afterJump, _client.TotalCorrection), 0.5f);
         }
 
         [Test]
@@ -296,12 +358,7 @@ namespace DeterministicRollback.HeadlessTests
             _client.Connect();
             Run(5 * Second);
 
-            for (int i = 0; i < 2 * Second; i++) // client frozen, server carries on
-            {
-                Time.unscaledTime += Dt;
-                _network.ProcessPackets();
-                _server.UpdateWithDelta(Dt);
-            }
+            FreezeClient(2 * Second);
             Run(5 * Second);
 
             Run(5 * Second);

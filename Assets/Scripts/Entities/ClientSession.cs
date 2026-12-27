@@ -15,6 +15,9 @@ namespace DeterministicRollback.Entities
         /// <summary>Consecutive server states simulated without our input before the client rejoins (0.5s).</summary>
         public const int StarvedStatesBeforeRejoin = 30;
 
+        /// <summary>Most ticks to make up by running fast (1.5s). Further behind than this, jumping is quicker.</summary>
+        public const uint MaxCatchUpTicks = 90;
+
         /// <summary>Seconds to wait for a welcome before asking again, as either packet can be lost.</summary>
         public const float RetrySeconds = 0.5f;
         /// <summary>
@@ -37,7 +40,7 @@ namespace DeterministicRollback.Entities
         public bool IsWaitingToJoin => _isManaged && !HasJoined;
 
         private readonly IClientConnection _network;
-        private readonly LeadTrimmer _leadTrimmer = new LeadTrimmer();
+        private readonly LeadKeeper _leadKeeper = new LeadKeeper();
         private bool _isManaged; // set by Connect(): join before simulating, rejoin when out of step
         private bool _awaitingWelcome;
         private float _lastRequestAt;
@@ -122,13 +125,17 @@ namespace DeterministicRollback.Entities
         }
 
         /// <summary>
-        /// Join, or rejoin, far enough ahead of the server that inputs arrive before they are needed.
+        /// Join, or rejoin, far enough ahead of the server that inputs arrive before they are needed. A client that is
+        /// only a little short of that catches up by running fast, so the player sees no jump.
         /// </summary>
         /// <param name="serverTick">Server tick when the welcome was sent.</param>
         /// <param name="roundTripMs">Time from request to welcome, in milliseconds.</param>
         /// <param name="currentTick">The client's last simulated tick.</param>
         /// <param name="startTick">Tick to continue from, when this returns true.</param>
-        /// <returns>False if already far enough ahead: rejoining never moves the client backwards.</returns>
+        /// <returns>
+        /// False if there is nowhere to jump to: we are catching up, or already far enough ahead. Rejoining never moves
+        /// the client backwards.
+        /// </returns>
         public bool TryStart(uint serverTick, float roundTripMs, uint currentTick, out uint startTick)
         {
             // ceil(RTT / tick length), at least 3. The epsilon stops exact multiples rounding up.
@@ -137,8 +144,13 @@ namespace DeterministicRollback.Entities
             startTick = serverTick + rttTicks + InputBufferHeadroom;
 
             _starvedStates = 0;
-            _leadTrimmer.Reset();
+            _leadKeeper.Reset();
             if (HasJoined && startTick <= currentTick) return false;
+            if (HasJoined && startTick - currentTick <= MaxCatchUpTicks)
+            {
+                _leadKeeper.CatchUp(startTick - currentTick);
+                return false;
+            }
 
             _startTick = startTick;
             HasJoined = true;
@@ -151,8 +163,8 @@ namespace DeterministicRollback.Entities
             return HasJoined && serverTick < _startTick;
         }
 
-        /// <summary>Time to simulate for a frame. Slightly less than all of it while too far ahead of the server.</summary>
-        public float Pace(float deltaTime, uint currentTick) => _leadTrimmer.Pace(deltaTime, currentTick);
+        /// <summary>Time to simulate for a frame. A little more or less than all of it while changing our lead.</summary>
+        public float Pace(float deltaTime, uint currentTick) => _leadKeeper.Pace(deltaTime, currentTick);
 
         /// <summary>
         /// Rejoin after a run of states simulated without our input, as we are no longer far enough ahead.
@@ -161,10 +173,11 @@ namespace DeterministicRollback.Entities
         public void CheckInputsArriveInTime(StatePayload serverState)
         {
             if (serverState.tick <= _startTick) return; // we sent no input for these
+            if (_leadKeeper.IsCatchingUp(serverState.tick)) return;
 
             _starvedStates = serverState.confirmedInputTick < serverState.tick ? _starvedStates + 1 : 0;
             if (_starvedStates >= StarvedStatesBeforeRejoin) RequestWelcome();
-            if (_isManaged) _leadTrimmer.Observe(serverState);
+            if (_isManaged) _leadKeeper.Observe(serverState);
         }
     }
 }
